@@ -41,7 +41,7 @@ export class StatTiles implements OnInit {
       { key: 'ws', label: 'Dossiers actifs', value: d.workspaces, icon: 'nav-workspaces', cls: 'i-marine', route: '/espaces-de-travail' },
       { key: 'doc', label: 'Documents', value: d.documents, icon: 'nav-type', cls: 'i-vert', route: '/televerser' },
       // Ambre = sémantique « en attente » partout dans l'application.
-      { key: 'pend', label: 'En attente de signature', value: d.pendingSignatures, icon: 'nav-mesworkflow', cls: 'i-ambre', route: '/mes-workflow' },
+      { key: 'pend', label: 'En attente de validation', value: d.pendingSignatures, icon: 'nav-mesworkflow', cls: 'i-ambre', route: '/mes-workflow' },
       { key: 'grp', label: "Groupes d'accès", value: d.accessGroups, icon: 'nav-groups', cls: 'i-cramoisi', route: '/groupe-d-acces' },
     ];
     /* Les groupes d'accès relèvent de l'administration des droits : la tuile

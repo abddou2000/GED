@@ -41,11 +41,11 @@ export interface DefinitionWidget {
 export const CATALOGUE: readonly DefinitionWidget[] = [
   {
     cle: 'indicateurs', titre: 'Indicateurs', icone: 'dashboard', colonnes: 12, fixe: true,
-    resume: 'Dossiers, documents, signatures en attente et groupes d’accès.',
+    resume: 'Dossiers, documents, validations en attente et groupes d’accès.',
   },
   {
     cle: 'a-valider', titre: 'À valider', icone: 'nav-mesworkflow', colonnes: 8, module: 'workflow',
-    resume: 'Les documents qui attendent votre signature.',
+    resume: 'Les documents qui attendent votre validation.',
   },
   {
     cle: 'raccourcis', titre: 'Raccourcis', icone: 'nav-workflow', colonnes: 4,
@@ -57,7 +57,7 @@ export const CATALOGUE: readonly DefinitionWidget[] = [
   },
   {
     cle: 'activite', titre: 'Activité récente', icone: 'sign', colonnes: 4, module: 'workflow',
-    resume: 'Vos dernières signatures et vos derniers refus.',
+    resume: 'Vos dernières validations et vos derniers refus.',
   },
   {
     cle: 'espaces', titre: 'Espaces de travail', icone: 'nav-workspaces', colonnes: 4,

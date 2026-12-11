@@ -53,7 +53,7 @@ describe('Accueil — modules métier (T-088)', () => {
     expect(titres.some(t => t.includes('Raccourcis'))).toBe(true);
   });
 
-  it('workflow inactif : pas de tuile « En attente de signature »', () => {
+  it('workflow inactif : pas de tuile « En attente de validation »', () => {
     inactifs.add('workflow');
     TestBed.inject(AuthService).utilisateur.set({
       id: 'u', identifiant: 'x', employeId: 'e', fullName: 'X', email: null, direction: null,
