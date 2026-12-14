@@ -18,8 +18,9 @@ import { WorkspaceDetail } from './workspace-detail';
 
 /**
  * ANO-F-016 (écran) : dans un espace d'échange, « Nouveau dossier » ouvre le
- * formulaire simple (pas celui d'administration), et le dépôt lancé depuis un
- * dossier propose les dossiers de l'espace comme emplacement cible.
+ * formulaire simple (pas celui d'administration). Évolution du 14/12/2026 :
+ * « Déposer ici » existe dans tout dossier où l'on peut déposer et ouvre le
+ * dépôt avec ce dossier choisi ; la liste des dossiers vient du serveur.
  */
 describe('WorkspaceDetail — espace d\'échange', () => {
   let serveur: HttpTestingController;
@@ -93,26 +94,26 @@ describe('WorkspaceDetail — espace d\'échange', () => {
     expect(ouvertures[0].config.data).toEqual({ parentId: 'd1', parentNom: 'Lot 1' });
   });
 
-  it("« Déposer ici » ouvre le dépôt avec les dossiers de l'espace d'échange, celui-ci proposé", () => {
+  it("« Déposer ici » ouvre le dépôt avec ce dossier choisi", () => {
     const f = ouvrir(espace());
     (f.nativeElement.querySelector('button.deposer-ici') as HTMLButtonElement).click();
     expect(ouvertures[0].composant).toBe(DocumentUpload);
-    expect(ouvertures[0].config.data).toEqual({
-      dossiers: [
-        { id: 'e1', name: 'Partage CPS' },
-        { id: 'd1', name: 'Partage CPS / Lot 1' },
-        { id: 'd2', name: 'Partage CPS / Lot 1 / Offres' },
-      ],
-      dossierId: 'd1',
-    });
+    expect(ouvertures[0].config.data).toEqual({ dossierId: 'd1' });
   });
 
-  it("espace métier : « Sous-dossier » garde le formulaire des espaces, et pas de « Déposer ici »", () => {
+  it("espace métier : « Sous-dossier » garde le formulaire des espaces ; « Déposer ici » dépose dans ce dossier", () => {
     // Hors espace d'échange, créer un sous-dossier relève de la gestion des espaces (ANO-F-018).
     TestBed.inject(AuthService).utilisateur.update(u => ({ ...u!, permissions: [...(u!.permissions ?? []), 'GERER_ESPACES'] }));
     const f = ouvrir(espace({ usageEspace: 'METIER' }));
-    expect(f.nativeElement.querySelector('button.deposer-ici')).toBeNull();
+    (f.nativeElement.querySelector('button.deposer-ici') as HTMLButtonElement).click();
+    expect(ouvertures[0].composant).toBe(DocumentUpload);
+    expect(ouvertures[0].config.data).toEqual({ dossierId: 'd1' });
     bouton(f, 'Sous-dossier')!.click();
-    expect(ouvertures[0].composant).toBe(WorkspaceForm);
+    expect(ouvertures[1].composant).toBe(WorkspaceForm);
+  });
+
+  it("sans le droit Déposer sur ce dossier : pas de « Déposer ici »", () => {
+    const f = ouvrir(espace({ usageEspace: 'METIER', permissions: ['CONSULTER'] }));
+    expect(f.nativeElement.querySelector('button.deposer-ici')).toBeNull();
   });
 });

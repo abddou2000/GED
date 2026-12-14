@@ -131,7 +131,10 @@ public class GardeReglesWorkflowApplications {
         }
         for (UUID n : noeuds) {
             if (n == null) {
-                throw new AccesRefuseException("Règle rattachée hors de toute arborescence : hors de la portée de la clé.");
+                // Nœud absent : règle d'un type valable pour tous les dossiers (évolution du
+                // 14/12/2026) ou hors de toute arborescence. Aucune portée ne la couvre.
+                throw new AccesRefuseException("Règle rattachée à un type valable pour tous les dossiers ou hors de "
+                        + "toute arborescence : hors de la portée de la clé.");
             }
             String chemin = jdbc.queryForList("SELECT chemin FROM noeud WHERE id = ?", String.class, n)
                     .stream().findFirst().orElse(null);

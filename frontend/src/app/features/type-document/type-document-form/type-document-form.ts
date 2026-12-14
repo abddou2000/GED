@@ -43,10 +43,13 @@ export class TypeDocumentForm implements OnInit {
   serverError = signal<string | null>(null);
 
   form: FormGroup = this.fb.group({
-    code: ['', Validators.required],
+    // Facultatif (évolution du 14/12/2026) : vide, le serveur le tire du libellé.
+    code: [''],
     typeDeDocument: ['', Validators.required],
     description: ['', Validators.required],
-    workspaceId: [null as string | null, Validators.required],
+    // Facultatif : vide, le type vaut pour tous les dossiers ; renseigné, il fixe
+    // le périmètre de rangement (le dossier et ses sous-dossiers).
+    workspaceId: [null as string | null],
     planIndexationId: [null as string | null],
     typeAutorise: [[] as string[], Validators.required],
     tailleMaxMo: [10, [Validators.required, Validators.min(5)]],
@@ -84,8 +87,8 @@ export class TypeDocumentForm implements OnInit {
     }
     const v = this.form.value;
     const body: TypeDocumentRequest = {
-      code: v.code, typeDeDocument: v.typeDeDocument, description: v.description,
-      workspaceId: v.workspaceId, planIndexationId: v.planIndexationId ?? null,
+      code: (v.code ?? '').trim(), typeDeDocument: v.typeDeDocument, description: v.description,
+      workspaceId: v.workspaceId ?? null, planIndexationId: v.planIndexationId ?? null,
       typeAutorise: v.typeAutorise ?? [], tailleMaxMo: v.tailleMaxMo,
       // Renvoyés à chaque modification : les omettre effacerait la conservation du type.
       dureeConservationMois: v.dureeConservationMois || null, pointDepart: v.pointDepart ?? 'DATE_DOCUMENT',

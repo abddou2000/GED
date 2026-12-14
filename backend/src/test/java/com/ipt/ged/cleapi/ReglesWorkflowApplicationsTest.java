@@ -57,6 +57,7 @@ class ReglesWorkflowApplicationsTest {
     @Autowired private WorkflowRepository workflows;
     @Autowired private EmployeRepository employes;
     @Autowired private WorkSpaceRepository noeuds;
+    @Autowired private com.ipt.ged.typedocument.TypeDocumentRepository types;
 
     private String suffixe;
     private UUID espace;
@@ -114,6 +115,32 @@ class ReglesWorkflowApplicationsTest {
 
     private String nomme() {
         return "{\"employeId\":\"" + jeu.employeId(Comptes.SECOND_ACTEUR) + "\",\"label\":\"Visa\",\"stepOrder\":1}";
+    }
+
+    /** Type de document ; {@code dossier} null = valable pour tous les dossiers (évolution du 14/12/2026). */
+    private UUID type(UUID dossier) {
+        com.ipt.ged.typedocument.TypeDocument t = new com.ipt.ged.typedocument.TypeDocument(
+                "TD-" + UUID.randomUUID().toString().substring(0, 8), "Type " + suffixe);
+        t.setDescription("Type de test");
+        t.setTypeAutorise("pdf");
+        t.setTailleMaxMo(5);
+        if (dossier != null) t.setWorkspace(noeuds.findById(dossier).orElseThrow());
+        return types.saveAndFlush(t).getId();
+    }
+
+    @Test
+    @DisplayName("Évolution du 14/12/2026 : une clé ne rattache pas de règle à un type valable pour tous les dossiers")
+    void typeValablePartoutHorsPortee() throws Exception {
+        JsonNode cree = json(mvc.perform(parCle(post("/api/v1/workflow/regles"), clePilotage, Comptes.ADMIN)
+                .content(regle("Règle de type", nomme()))).andExpect(status().isCreated()));
+        String corps = "{\"regleId\":\"" + cree.get("id").asText() + "\"}";
+
+        // Type rattaché à un dossier de la portée : accepté, comme avant.
+        mvc.perform(parCle(put("/api/v1/workflow/types/" + type(espace) + "/regle"), clePilotage, Comptes.ADMIN)
+                .content(corps)).andExpect(status().isNoContent());
+        // Type valable partout : aucune portée ne le couvre, refus.
+        mvc.perform(parCle(put("/api/v1/workflow/types/" + type(null) + "/regle"), clePilotage, Comptes.ADMIN)
+                .content(corps)).andExpect(status().isForbidden());
     }
 
     @Test

@@ -384,10 +384,12 @@ public class DocumentService {
     }
 
     /**
-     * @param emplacementId dossier où ranger le document ; absent = dossier du type. Un autre
-     *                      dossier n'est admis que dans le même espace d'échange que le dossier du
-     *                      type (D12, ANO-F-016) : 422 {@code EMPLACEMENT_HORS_ESPACE_ECHANGE}
-     *                      sinon. Déposer est exigé sur ce dossier.
+     * @param emplacementId dossier où ranger le document. Type rattaché à un dossier : absent =
+     *                      ce dossier ; sinon un dossier de son périmètre (le dossier du type et ses
+     *                      sous-dossiers) ou du même espace d'échange (D12, ANO-F-016), 422
+     *                      {@code EMPLACEMENT_HORS_ESPACE_ECHANGE} ailleurs. Type valable pour tous
+     *                      les dossiers : obligatoire (422 {@code EMPLACEMENT_OBLIGATOIRE}), tout
+     *                      dossier admis. Déposer est exigé sur ce dossier.
      */
     @Transactional
     public DocumentResponse upload(MultipartFile file, String name, UUID typeDocumentId,
@@ -400,7 +402,8 @@ public class DocumentService {
         TypeDocument type = typeRepo.findById(typeDocumentId)
                 .orElseThrow(() -> new EntityNotFoundException("Type de document introuvable : " + typeDocumentId));
         // Déposer s'exerce sur l'emplacement principal : le dossier du type, ou
-        // un dossier du même espace d'échange choisi par le déposant (D12).
+        // le dossier choisi par le déposant dans le périmètre du type (évolution
+        // du 14/12/2026 ; espace d'échange, D12).
         WorkSpace ws = emplacementDuDepot(type, emplacementId);
         controle.exigerSurNoeud(CodePermission.DEPOSER, ws.getId());
         ContraintesDepot.validerTypeVivant(type);
@@ -494,13 +497,19 @@ public class DocumentService {
                     .orElseThrow(() -> new EntityNotFoundException("Type de document introuvable : " + req.typeDocumentId()));
             ContraintesDepot.validerTypeVivant(type);
             refuserSiDossierArchive(type.getWorkspace());
-            if (!type.getWorkspace().getId().equals(d.getWorkspace().getId())) {
+            // Le document reste où il est si le nouveau type vaut pour tous les
+            // dossiers ou s'il est déjà dans le dossier du type ou un de ses
+            // sous-dossiers (évolution du 14/12/2026). Sinon, comme avant, il
+            // rejoint le dossier du type.
+            WorkSpace destination = com.ipt.ged.typedocument.PerimetreRangement
+                    .destinationAuChangementDeType(type, d.getWorkspace());
+            if (destination != null) {
                 // Changer de type change l'emplacement principal : c'est un
                 // déplacement (§12.5), Déplacer sur le document et Déposer sur
                 // la destination. Les rattachements complémentaires restent.
                 controle.exigerSurDocument(CodePermission.DEPLACER, id);
-                controle.exigerSurNoeud(CodePermission.DEPOSER, type.getWorkspace().getId());
-                modele.deplacer(d, type.getWorkspace());
+                controle.exigerSurNoeud(CodePermission.DEPOSER, destination.getId());
+                modele.deplacer(d, destination);
             }
             // Métadonnées revalidées contre le plan du nouveau type.
             modele.changerType(d, type, req.metadonnees());
@@ -1025,7 +1034,15 @@ public class DocumentService {
      */
     private WorkSpace emplacementDuDepot(TypeDocument type, UUID emplacementId) {
         WorkSpace duType = type.getWorkspace();
-        if (emplacementId == null || emplacementId.equals(duType.getId())) return duType;
+        if (emplacementId == null) {
+            if (duType == null) {
+                throw new com.ipt.ged.common.erreur.RegleMetierException(EMPLACEMENT_OBLIGATOIRE,
+                        "Le type « " + type.getTypeDeDocument() + " » vaut pour tous les dossiers : "
+                                + "choisissez le dossier où ranger le document.");
+            }
+            return duType;
+        }
+        if (duType != null && emplacementId.equals(duType.getId())) return duType;
         WorkSpace cible = noeuds.findById(emplacementId)
                 .orElseThrow(() -> new EntityNotFoundException("Dossier introuvable : " + emplacementId));
         // Droits d'abord : un dossier hors périmètre reste introuvable (404).
@@ -1033,16 +1050,20 @@ public class DocumentService {
         if (cible.isSupprime()) {
             throw new IllegalArgumentException("Dossier en corbeille : dépôt impossible.");
         }
-        if (!memeEspaceEchange(duType, cible)) {
+        if (!com.ipt.ged.typedocument.PerimetreRangement.admet(type, cible)) {
+            // Code inchangé pour les applications déjà branchées sur l'API.
             throw new com.ipt.ged.common.erreur.RegleMetierException(EMPLACEMENT_HORS_ESPACE_ECHANGE,
-                    "Le document va dans le dossier de son type ; un autre dossier n'est possible que dans "
-                            + "le même espace d'échange.");
+                    "Ce dossier est hors du périmètre du type : le document va dans le dossier du type, l'un de "
+                            + "ses sous-dossiers ou un dossier du même espace d'échange.");
         }
         return cible;
     }
 
-    /** Code du refus d'un emplacement de dépôt hors de l'espace d'échange du type. */
+    /** Code du refus d'un emplacement de dépôt hors du périmètre du type (nom historique, D12). */
     public static final String EMPLACEMENT_HORS_ESPACE_ECHANGE = "EMPLACEMENT_HORS_ESPACE_ECHANGE";
+
+    /** Code du refus d'un dépôt sans dossier pour un type valable pour tous les dossiers. */
+    public static final String EMPLACEMENT_OBLIGATOIRE = "EMPLACEMENT_OBLIGATOIRE";
 
     /**
      * Deux nœuds du même espace d'échange (D12) : même espace racine, d'usage
@@ -1050,16 +1071,7 @@ public class DocumentService {
      * l'espace, dont la valeur en mémoire est toujours exacte.
      */
     static boolean memeEspaceEchange(WorkSpace a, WorkSpace b) {
-        if (a == null || b == null) return false;
-        WorkSpace ea = espace(a);
-        WorkSpace eb = espace(b);
-        return ea.getId().equals(eb.getId()) && ea.getUsageEspace() == com.ipt.ged.workspace.UsageEspace.ECHANGE;
-    }
-
-    private static WorkSpace espace(WorkSpace n) {
-        WorkSpace e = n;
-        while (e.getParent() != null) e = e.getParent();
-        return e;
+        return com.ipt.ged.typedocument.PerimetreRangement.memeEspaceEchange(a, b);
     }
 
     private void refuserSiDossierArchive(WorkSpace ws) {

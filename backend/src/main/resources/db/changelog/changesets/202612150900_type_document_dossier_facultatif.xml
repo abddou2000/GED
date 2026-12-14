@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd"
+        logicalFilePath="db/changelog/changesets/202612150900_type_document_dossier_facultatif.xml">
+
+    <!--
+        Évolution MMED (réunion du 14/12/2026, demande 1) : un type de document
+        est créé une seule fois et peut valoir pour TOUS les dossiers. Son
+        dossier (noeud_id) devient facultatif :
+          - renseigné, il fixe le périmètre de rangement (le dossier et ses
+            sous-dossiers) et reste le dossier proposé par défaut au dépôt ;
+          - vide, le dossier est choisi à chaque dépôt (interface ou API).
+        Les types existants gardent leur dossier : aucune donnée n'est modifiée.
+
+        Retour arrière sans perte (P-17, GARANTIE.md §2) : la contrainte NOT NULL
+        est rétablie. Il est refusé, avec un message clair, tant qu'un type n'a
+        pas de dossier : l'exploitant rattache d'abord chaque type concerné à un
+        dossier (fiche du type), puis relance le retour arrière.
+    -->
+    <changeSet id="202612150900-1" author="ged">
+        <comment>Type de document : dossier facultatif (type valable pour tous les dossiers, évolution du 14/12/2026).</comment>
+        <dropNotNullConstraint schemaName="${database.defaultSchemaName}" tableName="type_document"
+                               columnName="noeud_id" columnDataType="UUID"/>
+        <rollback>
+            <sql splitStatements="false">DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM ${database.defaultSchemaName}.type_document WHERE noeud_id IS NULL) THEN
+        RAISE EXCEPTION 'Retour arrière impossible : au moins un type de document n''a pas de dossier. Rattacher chaque type à un dossier, puis relancer.';
+    END IF;
+END
+$$</sql>
+            <addNotNullConstraint schemaName="${database.defaultSchemaName}" tableName="type_document"
+                                  columnName="noeud_id" columnDataType="UUID"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

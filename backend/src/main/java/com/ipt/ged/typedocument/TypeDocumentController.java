@@ -45,9 +45,20 @@ public class TypeDocumentController {
         return service.trashed(page, size, search, sortBy, sortDir);
     }
 
+    /**
+     * Types proposés au dépôt. {@code dossierId} (facultatif, dépôt depuis un dossier) :
+     * seulement les types dont le périmètre de rangement admet ce dossier.
+     */
     @GetMapping("/for-select")
-    public List<Map<String, Object>> forSelect() {
-        return service.forSelect();
+    public List<Map<String, Object>> forSelect(@RequestParam(required = false) UUID dossierId) {
+        return service.forSelect(dossierId);
+    }
+
+    /** Dossiers où l'appelant peut ranger un document de ce type (évolution du 14/12/2026). */
+    @GetMapping("/{id}/dossiers-depot")
+    public List<Map<String, Object>> dossiersDepot(@PathVariable UUID id,
+                                                   org.springframework.security.core.Authentication auth) {
+        return service.dossiersDepot(id, auth);
     }
 
     @GetMapping("/{id}")

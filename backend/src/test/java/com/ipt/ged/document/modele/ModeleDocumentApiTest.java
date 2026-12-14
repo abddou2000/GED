@@ -625,7 +625,7 @@ class ModeleDocumentApiTest {
     }
 
     @Test
-    @DisplayName("ANO-F-016 (D12) : espaces métier inchangés ; pas de sortie de l'espace d'échange sans Déplacer")
+    @DisplayName("ANO-F-016 (D12) : espace métier rangé dans le périmètre du type ; pas de sortie de l'espace d'échange sans Déplacer")
     void rangementLimiteALEspaceEchange() throws Exception {
         UUID echange = espaceEchangeAvecMembre("Partage Lots");
         UUID typeEchange = jeu.type(echange, Confidentialite.PUBLIC);
@@ -633,10 +633,18 @@ class ModeleDocumentApiTest {
         jeu.habiliter(U, Role.UTILISATEUR_STANDARD, espace, null);
         UUID sousMetier = jeu.noeud("Sous-dossier métier", espace);
 
-        // Espace métier : le dépôt ne choisit pas son dossier, le déplacement exige Déplacer.
+        // Espace métier (évolution du 14/12/2026) : le dépôt peut viser un sous-dossier du
+        // dossier du type, son périmètre ; hors périmètre il est refusé ; le
+        // déplacement exige toujours Déplacer.
         MockMultipartHttpServletRequestBuilder metier = depot(type, "métier");
         metier.param("noeudId", sousMetier.toString()).with(comme(U));
-        mvc.perform(metier).andExpect(status().isUnprocessableEntity())
+        mvc.perform(metier).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.workspace.id").value(sousMetier.toString()));
+        UUID autreMetier = jeu.noeud("Autre espace métier", null);
+        jeu.habiliter(U, Role.UTILISATEUR_STANDARD, autreMetier, null);
+        MockMultipartHttpServletRequestBuilder hors = depot(type, "hors périmètre");
+        hors.param("noeudId", autreMetier.toString()).with(comme(U));
+        mvc.perform(hors).andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("EMPLACEMENT_HORS_ESPACE_ECHANGE"));
         UUID docMetier = deposer("Métier", null, null);
         deplacerComme(U, docMetier, sousMetier).andExpect(status().isForbidden());

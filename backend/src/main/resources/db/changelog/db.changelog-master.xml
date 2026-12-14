@@ -175,4 +175,8 @@
          sans les permissions de structuration (§3.2 p. 7) : Déplacer, Archiver et Supprimer retirées. -->
     <include file="changesets/202610071000_composition_direction_generale.xml" relativeToChangelogFile="true"/>
 
+    <!-- Évolution MMED du 14/12/2026 (demande 1) : un type de document peut valoir pour tous les
+         dossiers ; son dossier devient facultatif (périmètre de rangement quand il est renseigné). -->
+    <include file="changesets/202612150900_type_document_dossier_facultatif.xml" relativeToChangelogFile="true"/>
+
 </databaseChangeLog>

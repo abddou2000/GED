@@ -57,7 +57,8 @@ export class WorkspaceForm implements OnInit {
   hideParent = false;
 
   form: FormGroup = this.fb.group({
-    code: ['', Validators.required],
+    // Facultatif (évolution du 14/12/2026) : vide, le serveur le tire du nom.
+    code: [''],
     name: ['', Validators.required],
     description: [''],
     workflowId: [null as string | null],
@@ -106,7 +107,7 @@ export class WorkspaceForm implements OnInit {
     }
     const v = this.form.value;
     const body: WorkSpaceRequest = {
-      code: v.code, name: v.name, description: v.description || null,
+      code: (v.code ?? '').trim(), name: v.name, description: v.description || null,
       status: v.status, employeId: v.employeId,
       parentId: v.parentId ?? null, workflowId: v.workflowId,
       usageEspace: v.parentId ? undefined : v.usageEspace,

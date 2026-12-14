@@ -60,7 +60,7 @@ sequenceDiagram
   rect rgb(235, 242, 250)
   Note over S,B: Temps 1 : transaction courte, tout ce qui peut échouer est contrôlé avant d'écrire le fichier
   D->>S: upload(fichier, type, objet, date du document, emplacement)
-  S->>S: emplacement : dossier du type, ou noeudId du même espace d'échange (D12), sinon 422 EMPLACEMENT_HORS_ESPACE_ECHANGE
+  S->>S: emplacement : dossier du type, ou noeudId du périmètre du type (son dossier, ses sous-dossiers) ou du même espace d'échange (D12), sinon 422 EMPLACEMENT_HORS_ESPACE_ECHANGE ; type sans dossier : noeudId obligatoire, sinon 422 EMPLACEMENT_OBLIGATOIRE
   S->>P: exiger DEPOSER sur cet emplacement (404 / 403)
   S->>S: type vivant, dossier archivé : 409 DOSSIER_ARCHIVE
   S->>M: appliquerAuDepot : version du plan, valeurs par défaut, objet, date (§12.7)

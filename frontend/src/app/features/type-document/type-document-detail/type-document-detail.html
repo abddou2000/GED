@@ -48,9 +48,9 @@
           <span class="val">
             @if (t.workspace) {
               <a [routerLink]="['/espaces-de-travail', t.workspace.id]">{{ t.workspace.label }}</a>
-            } @else { <span class="muted">—</span> }
+            } @else { <span>Tous les dossiers</span> }
           </span>
-          <span class="lib">Espace de travail</span>
+          <span class="lib">{{ t.workspace ? 'Espace de travail et ses sous-dossiers' : 'Espace de travail' }}</span>
         </div>
         <div class="cartouche">
           <span class="val formats">

@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { API_BASE } from '../../core/api';
 import {
-  DemandeRetypage, JobRetypage, PageResult, SelectOption, TypeDocument, TypeDocumentRequest,
+  DemandeRetypage, DossierDepot, JobRetypage, PageResult, SelectOption, TypeDocument, TypeDocumentRequest,
 } from './type-document.model';
 
 @Injectable({ providedIn: 'root' })
@@ -15,8 +15,15 @@ export class TypeDocumentService {
     return this.http.get<PageResult<TypeDocument>>(this.url, { params: this.params(page, size, search, sortBy, sortDir) });
   }
 
-  forSelect(): Observable<SelectOption[]> {
-    return this.http.get<SelectOption[]>(`${this.url}/for-select`);
+  /** Types proposés au dépôt ; avec `dossierId`, seulement ceux qui valent pour ce dossier. */
+  forSelect(dossierId?: string | null): Observable<SelectOption[]> {
+    const params: Record<string, string> = dossierId ? { dossierId } : {};
+    return this.http.get<SelectOption[]>(`${this.url}/for-select`, { params });
+  }
+
+  /** Dossiers où l'utilisateur peut ranger un document de ce type (périmètre du type, droit Déposer). */
+  dossiersDepot(typeId: string): Observable<DossierDepot[]> {
+    return this.http.get<DossierDepot[]>(`${this.url}/${typeId}/dossiers-depot`);
   }
 
   trashed(page = 0, size = 10, search = '', sortBy = '', sortDir = 'desc'): Observable<PageResult<TypeDocument>> {

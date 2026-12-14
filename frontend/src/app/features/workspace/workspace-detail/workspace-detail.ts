@@ -213,11 +213,15 @@ export class WorkspaceDetail implements OnInit {
     return id == null ? [] : dossiersDeLEspace(this.arbre, id);
   }
 
-  /** Dépôt dans ce dossier d'un espace d'échange, avec choix du dossier cible (ANO-F-016). */
+  /**
+   * Dépôt dans ce dossier (évolution du 14/12/2026 ; espace d'échange,
+   * ANO-F-016) : le formulaire s'ouvre avec ce dossier choisi et ne propose que
+   * les types qui valent pour lui ; la liste des dossiers vient du serveur.
+   */
   deposerIci(): void {
     const id = this.id();
     if (id == null) return;
-    const data: DonneesDepot = { dossiers: this.dossiersDeLEspace(), dossierId: id };
+    const data: DonneesDepot = { dossierId: id };
     this.dialog.open(DocumentUpload, { data, width: '560px', maxWidth: '95vw', autoFocus: false })
       .afterClosed().subscribe(issue => {
         if (!issue) return;

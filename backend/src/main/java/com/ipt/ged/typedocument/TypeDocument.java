@@ -38,9 +38,14 @@ public class TypeDocument extends Supprimable {
     @Column(columnDefinition = "text", nullable = false)
     private String description;
 
-    /** Dossier auquel ce type est rattaché (un type appartient à un seul dossier). */
+    /**
+     * Dossier du type, facultatif (évolution du 14/12/2026). Renseigné, il est
+     * le dossier proposé au dépôt et fixe le périmètre de rangement : ce dossier
+     * et ses sous-dossiers. {@code null} : le type vaut pour tous les dossiers et
+     * le dossier est choisi à chaque dépôt.
+     */
     @ManyToOne(fetch = FetchType.EAGER)
-    @JoinColumn(name = "noeud_id", nullable = false)
+    @JoinColumn(name = "noeud_id")
     private WorkSpace workspace;
 
     /**

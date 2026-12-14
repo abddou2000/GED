@@ -45,10 +45,12 @@ public class DepotController {
      * <p>Le déposant est l'utilisateur authentifié, jamais un paramètre de la
      * requête ; un {@code createdById} résiduel est ignoré.
      *
-     * <p>{@code noeudId} (facultatif) : dossier où ranger le document. Absent,
-     * le document va dans le dossier de son type. Un autre dossier n'est admis
-     * que dans le même espace d'échange que celui du type (D12) ; Déposer y est
-     * exigé ; ailleurs, 422 {@code EMPLACEMENT_HORS_ESPACE_ECHANGE}.
+     * <p>{@code noeudId} : dossier où ranger le document ; Déposer y est exigé.
+     * Type rattaché à un dossier : absent, le document va dans ce dossier ; sinon
+     * un dossier du périmètre du type (son dossier et ses sous-dossiers) ou du
+     * même espace d'échange (D12), 422 {@code EMPLACEMENT_HORS_ESPACE_ECHANGE}
+     * ailleurs. Type valable pour tous les dossiers (évolution du 14/12/2026) :
+     * {@code noeudId} obligatoire, 422 {@code EMPLACEMENT_OBLIGATOIRE} sans lui.
      */
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<DocumentResponse> deposer(

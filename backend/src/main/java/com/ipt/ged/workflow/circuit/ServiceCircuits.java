@@ -770,10 +770,18 @@ public class ServiceCircuits {
                 .stream().findFirst().orElse(null);
     }
 
-    /** Nœud d'un type de document : la portée d'une clé s'y applique pour sa règle. */
+    /**
+     * Nœud d'un type de document : la portée d'une clé s'y applique pour sa règle.
+     * {@code null} pour un type inconnu ou valable pour tous les dossiers.
+     */
     public UUID noeudDuType(UUID typeId) {
         return jdbc.queryForList("SELECT noeud_id FROM type_document WHERE id = ?", UUID.class, typeId)
-                .stream().findFirst().orElse(null);
+                .stream().filter(java.util.Objects::nonNull).findFirst().orElse(null);
+    }
+
+    public boolean typeExiste(UUID typeId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM type_document WHERE id = ?)", Boolean.class, typeId));
     }
 
     public UUID noeudDuCircuit(UUID circuitId) {

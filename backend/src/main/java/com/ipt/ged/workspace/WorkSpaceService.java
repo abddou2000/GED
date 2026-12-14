@@ -177,10 +177,15 @@ public class WorkSpaceService {
         }
         refuserSiDossierArchive(req.parentId());
         exigerNomLibre(req.name(), req.parentId(), null);
-        if (repo.existsByCodeIgnoreCase(req.code())) {
-            throw new IllegalArgumentException("Le code « " + req.code() + " » est déjà utilisé");
+        // Code facultatif (évolution du 14/12/2026) : généré à partir du nom.
+        String code = com.ipt.ged.common.CodeAutomatique.absent(req.code())
+                ? com.ipt.ged.common.CodeAutomatique.depuisNom(req.name(), req.parentId() == null ? "ESPACE" : "DOSSIER",
+                        repo::existsByCodeIgnoreCase)
+                : req.code().trim();
+        if (repo.existsByCodeIgnoreCase(code)) {
+            throw new IllegalArgumentException("Le code « " + code + " » est déjà utilisé");
         }
-        WorkSpace w = new WorkSpace(req.name(), req.code());
+        WorkSpace w = new WorkSpace(req.name(), code);
         apply(w, req);
         WorkSpace cree = repo.saveAndFlush(w);
         version.incrementer();
@@ -194,8 +199,10 @@ public class WorkSpaceService {
         WorkSpace w = loadPourEcriture(id);
         exigerGestionDuNoeud(id);
         WorkSpaceResponse avant = reponses(List.of(w)).get(w);
-        if (repo.existsByCodeIgnoreCaseAndIdNot(req.code(), id)) {
-            throw new IllegalArgumentException("Le code « " + req.code() + " » est déjà utilisé");
+        // Code laissé vide à la modification : le code actuel est gardé.
+        String code = com.ipt.ged.common.CodeAutomatique.absent(req.code()) ? w.getCode() : req.code().trim();
+        if (repo.existsByCodeIgnoreCaseAndIdNot(code, id)) {
+            throw new IllegalArgumentException("Le code « " + code + " » est déjà utilisé");
         }
         UUID ancienParent = w.getParent() != null ? w.getParent().getId() : null;
         if (!Objects.equals(ancienParent, req.parentId())) {
@@ -207,7 +214,7 @@ public class WorkSpaceService {
             exigerNomLibre(req.name(), req.parentId(), id);
         }
         w.setName(req.name());
-        w.setCode(req.code());
+        w.setCode(code);
         apply(w, req);
         WorkSpace maj = repo.saveAndFlush(w);
         version.incrementer();

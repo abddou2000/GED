@@ -13,23 +13,31 @@
           <mat-option [value]="t.id">{{ t.name }}</mat-option>
         }
       </mat-select>
-      <mat-hint>Il commande le dossier, les formats acceptés et les index à renseigner</mat-hint>
+      <mat-hint>Il commande les formats acceptés, les index à renseigner et les dossiers possibles</mat-hint>
       @if (form.get('typeDocumentId')?.touched && form.get('typeDocumentId')?.invalid) {
         <mat-error>Le type de document est obligatoire</mat-error>
       }
     </mat-form-field>
 
-    <!-- Espace d'échange (D12, ANO-F-016) : choix du dossier où ranger le document. -->
-    @if (dossiersCibles.length) {
+    <!-- Dossier de rangement (évolution du 14/12/2026 ; espace d'échange, D12) :
+         les dossiers du périmètre du type où l'on peut déposer. -->
+    @if (typeChoisi(); as t) {
       <mat-form-field appearance="outline" class="full" subscriptSizing="dynamic">
-        <mat-label>Dossier</mat-label>
-        <mat-select formControlName="noeudId" class="dossier-cible">
-          <mat-option [value]="null">Dossier du type</mat-option>
-          @for (d of dossiersCibles; track d.id) {
+        <mat-label>Dossier de rangement</mat-label>
+        <mat-select formControlName="noeudId" class="dossier-cible"
+                    [placeholder]="t.dossierId === null ? 'Choisissez le dossier' : (t.dossier ?? 'Dossier du type')">
+          @for (d of dossiersDepot(); track d.id) {
             <mat-option [value]="d.id">{{ d.name }}</mat-option>
           }
         </mat-select>
-        <mat-hint>Dossier de l'espace d'échange où ranger le document (type rattaché à cet espace)</mat-hint>
+        @if (form.get('noeudId')?.touched && form.get('noeudId')?.invalid) {
+          <mat-error>Choisissez le dossier où ranger le document</mat-error>
+        } @else if (!chargementDossiers() && t.dossierId !== undefined && !dossiersDepot().length) {
+          <mat-hint>Aucun dossier où vous pouvez déposer ce type de document</mat-hint>
+        } @else {
+          <mat-hint>{{ t.dossierId === null ? 'Ce type vaut pour tous les dossiers : choisissez celui du document'
+                                             : 'Le dossier du type ou l’un de ses sous-dossiers' }}</mat-hint>
+        }
       </mat-form-field>
     }
 

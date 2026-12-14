@@ -85,10 +85,12 @@ export const POINTS_DEPART: { valeur: PointDepart; libelle: string }[] = [
 
 /** Corps envoyé pour créer / modifier un type de document. */
 export interface TypeDocumentRequest {
+  /** Vide : généré à partir du libellé à la création, gardé à la modification. */
   code: string;
   typeDeDocument: string;
   description: string;
-  workspaceId: string;
+  /** Null : le type vaut pour tous les dossiers (évolution du 14/12/2026). */
+  workspaceId: string | null;
   planIndexationId?: string | null;
   typeAutorise: string[];
   tailleMaxMo: number;
@@ -121,6 +123,21 @@ export interface SelectOption {
    * l'indexation : le formulaire n'a pas à le demander.
    */
   charteAuto?: boolean;
+  /**
+   * Dossier du type (évolution du 14/12/2026) : proposé par défaut au dépôt ;
+   * null = le type vaut pour tous les dossiers, le dossier est alors à choisir.
+   */
+  dossierId?: string | null;
+  dossier?: string | null;
+}
+
+/** Dossier où l'on peut ranger un document d'un type donné (périmètre du type, droit Déposer). */
+export interface DossierDepot {
+  id: string;
+  /** Chemin lisible : « Marchés › 2025 › Marché 12-2025 ». */
+  name: string;
+  /** Le dossier du type lui-même, proposé par défaut. */
+  dossierDuType: boolean;
 }
 
 /** Formats de fichier autorisés (fidèles à CCISTTA). */

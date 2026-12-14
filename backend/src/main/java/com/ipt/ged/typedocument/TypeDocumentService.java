@@ -45,18 +45,22 @@ public class TypeDocumentService {
     private final PlanIndexationRepository planRepo;
     private final com.ipt.ged.planindexation.metamodele.ServiceVersionsPlan versionsPlan;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    /** Nœuds où l'appelant peut Déposer : dossiers proposés au dépôt (évolution du 14/12/2026). */
+    private final com.ipt.ged.autorisation.AccessPredicate acces;
 
     public TypeDocumentService(TypeDocumentRepository repo, WorkSpaceRepository workspaceRepo,
                                PlanIndexationRepository planRepo,
                                JournalAdministration journal,
                                com.ipt.ged.planindexation.metamodele.ServiceVersionsPlan versionsPlan,
-                               org.springframework.jdbc.core.JdbcTemplate jdbc) {
+                               org.springframework.jdbc.core.JdbcTemplate jdbc,
+                               com.ipt.ged.autorisation.AccessPredicate acces) {
         this.journal = journal;
         this.repo = repo;
         this.workspaceRepo = workspaceRepo;
         this.planRepo = planRepo;
         this.versionsPlan = versionsPlan;
         this.jdbc = jdbc;
+        this.acces = acces;
     }
 
     /** Réponse avec la version en vigueur du plan (créée si le plan a changé). */
@@ -110,10 +114,14 @@ public class TypeDocumentService {
     // statut administrateur, décision par défaut à arbitrer.
     @Transactional
     public TypeDocumentResponse create(TypeDocumentRequest req) {
-        if (repo.existsByCodeIgnoreCase(req.code())) {
-            throw new IllegalArgumentException("Le code « " + req.code() + " » est déjà utilisé");
+        // Code facultatif (évolution du 14/12/2026) : généré à partir du libellé.
+        String code = com.ipt.ged.common.CodeAutomatique.absent(req.code())
+                ? com.ipt.ged.common.CodeAutomatique.depuisNom(req.typeDeDocument(), "TYPE", repo::existsByCodeIgnoreCase)
+                : req.code().trim();
+        if (repo.existsByCodeIgnoreCase(code)) {
+            throw new IllegalArgumentException("Le code « " + code + " » est déjà utilisé");
         }
-        TypeDocument t = new TypeDocument(req.code(), req.typeDeDocument());
+        TypeDocument t = new TypeDocument(code, req.typeDeDocument());
         apply(t, req);
         TypeDocumentResponse cree = reponse(repo.save(t));
         journal.cree(ActionAudit.TYPE_DOCUMENT_CREE, "TYPE_DOCUMENT", cree.id(), cree);
@@ -126,10 +134,12 @@ public class TypeDocumentService {
         // Même forme que la réponse (version du plan comprise) : l'audit ne
         // relève que ce qui a réellement changé.
         TypeDocumentResponse avant = reponse(t);
-        if (repo.existsByCodeIgnoreCaseAndIdNot(req.code(), id)) {
-            throw new IllegalArgumentException("Le code « " + req.code() + " » est déjà utilisé");
+        // Code laissé vide à la modification : le code actuel est gardé.
+        String code = com.ipt.ged.common.CodeAutomatique.absent(req.code()) ? t.getCode() : req.code().trim();
+        if (repo.existsByCodeIgnoreCaseAndIdNot(code, id)) {
+            throw new IllegalArgumentException("Le code « " + code + " » est déjà utilisé");
         }
-        t.setCode(req.code());
+        t.setCode(code);
         t.setTypeDeDocument(req.typeDeDocument());
         apply(t, req);
         // Toute modification du type produit, si son plan a changé, une nouvelle
@@ -187,11 +197,28 @@ public class TypeDocumentService {
     /** Liste allégée {id, name} pour les sélecteurs (upload). */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> forSelect() {
+        return forSelect(null);
+    }
+
+    /**
+     * Liste allégée pour les sélecteurs. Avec {@code dossierId} (dépôt depuis un
+     * dossier, évolution du 14/12/2026) : seulement les types dont le périmètre
+     * de rangement admet ce dossier.
+     */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> forSelect(UUID dossierId) {
+        WorkSpace dossier = dossierId == null ? null : workspaceRepo.findById(dossierId)
+                .orElseThrow(() -> new EntityNotFoundException("Dossier introuvable : " + dossierId));
         return repo.findBySupprimeFalseOrderByIdAsc().stream()
+                .filter(t -> dossier == null || PerimetreRangement.admet(t, dossier))
                 .map(t -> {
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("id", t.getId());
                     m.put("name", t.getTypeDeDocument());
+                    // Dossier du type (null : valable pour tous les dossiers) : le dépôt
+                    // le propose par défaut et en déduit le choix du dossier.
+                    m.put("dossierId", t.getWorkspace() != null ? t.getWorkspace().getId() : null);
+                    m.put("dossier", t.getWorkspace() != null ? t.getWorkspace().getName() : null);
                     // Nom du plan d'indexation, ou null : le dépôt s'en sert pour
                     // prévenir qu'un type sans plan ne demandera aucun index.
                     m.put("plan", t.getPlanIndexation() != null ? t.getPlanIndexation().getNomDuPlan() : null);
@@ -213,6 +240,37 @@ public class TypeDocumentService {
                 .toList();
     }
 
+    /**
+     * Dossiers proposés au dépôt d'un document de ce type (évolution du
+     * 14/12/2026) : ceux de son périmètre de rangement où l'appelant peut
+     * Déposer, hors corbeille et hors archives, libellés par leur chemin
+     * (« Marchés › 2025 › Marché 12-2025 »). Le serveur revérifie tout au dépôt.
+     */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> dossiersDepot(UUID typeId, org.springframework.security.core.Authentication auth) {
+        TypeDocument t = load(typeId);
+        java.util.Set<UUID> deposables = acces.noeudsAccessibles(auth, com.ipt.ged.autorisation.CodePermission.DEPOSER);
+        List<Map<String, Object>> l = new java.util.ArrayList<>();
+        for (WorkSpace n : workspaceRepo.findAllById(deposables)) {
+            if (n.isSupprime() || n.getStatutConservation() == com.ipt.ged.common.StatutConservation.ARCHIVE) continue;
+            if (!PerimetreRangement.admet(t, n)) continue;
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", n.getId());
+            m.put("name", chemin(n));
+            m.put("dossierDuType", t.getWorkspace() != null && t.getWorkspace().getId().equals(n.getId()));
+            l.add(m);
+        }
+        l.sort(java.util.Comparator.comparing(m -> ((String) m.get("name")).toLowerCase(java.util.Locale.ROOT)));
+        return l;
+    }
+
+    /** Chemin lisible d'un dossier, de l'espace au dossier. */
+    private static String chemin(WorkSpace n) {
+        java.util.Deque<String> noms = new java.util.ArrayDeque<>();
+        for (WorkSpace e = n; e != null; e = e.getParent()) noms.addFirst(e.getName());
+        return String.join(" › ", noms);
+    }
+
     /* ---------- privé ---------- */
 
     private TypeDocument load(UUID id) {
@@ -223,7 +281,9 @@ public class TypeDocumentService {
     private void apply(TypeDocument t, TypeDocumentRequest req) {
         t.setDescription(req.description());
 
-        WorkSpace ws = workspaceRepo.findById(req.workspaceId())
+        // Dossier facultatif (évolution du 14/12/2026) : absent, le type vaut pour
+        // tous les dossiers. Changer le dossier ne déplace aucun document déjà déposé.
+        WorkSpace ws = req.workspaceId() == null ? null : workspaceRepo.findById(req.workspaceId())
                 .orElseThrow(() -> new EntityNotFoundException("Espace de travail introuvable : " + req.workspaceId()));
         t.setWorkspace(ws);
 

@@ -248,8 +248,13 @@ public class ServiceRetypage {
         if (!perdus.isEmpty()) ligne.put("champsPerdus", perdus);
 
         String typeAvant = d.getTypeDocument().getCode();
-        if (!d.getWorkspace().getId().equals(cible.getWorkspace().getId())) {
-            modele.deplacer(d, cible.getWorkspace());
+        // Le document reste où il est si le type cible vaut pour tous les dossiers ou
+        // s'il est déjà dans son périmètre (évolution du 14/12/2026) ; sinon il
+        // rejoint, comme avant, le dossier du type cible.
+        var destination = com.ipt.ged.typedocument.PerimetreRangement
+                .destinationAuChangementDeType(cible, d.getWorkspace());
+        if (destination != null) {
+            modele.deplacer(d, destination);
         }
         modele.changerType(d, cible, transposees);
         documents.save(d);

@@ -13,7 +13,7 @@ public record WorkSpaceRequest(
         @NotBlank(message = "Le nom est obligatoire")
         String name,
 
-        @NotBlank(message = "Le code est obligatoire")
+        /** Facultatif : vide, il est généré à partir du nom à la création et gardé à la modification. */
         String code,
 
         String description,

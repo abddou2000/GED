@@ -62,7 +62,17 @@ public class CircuitController {
     public ResponseEntity<Void> regleDuType(@PathVariable UUID typeId,
                                             @RequestBody VuesWorkflow.DemandeRattachement corps,
                                             Authentication auth, HttpServletRequest requete) {
-        ActeurWorkflow a = pilotage(auth, requete, service.noeudDuType(typeId));
+        UUID noeud = service.noeudDuType(typeId);
+        // Type valable pour tous les dossiers (évolution du 14/12/2026) : aucun nœud ne
+        // borne sa règle, aucune portée de clé ne la couvre. Sans ce refus, la portée
+        // ne serait pas vérifiée (nœud absent) et une clé limitée à un dossier
+        // changerait le circuit des documents de ce type partout.
+        if (noeud == null && auth instanceof com.ipt.ged.cleapi.ApplicationAuthentifiee
+                && service.typeExiste(typeId)) {
+            throw new com.ipt.ged.common.erreur.AccesRefuseException("Le type vaut pour tous les dossiers : "
+                    + "sa règle de workflow se rattache depuis l'interface, pas par une clé d'API.");
+        }
+        ActeurWorkflow a = pilotage(auth, requete, noeud);
         rattachements.rattacherType(typeId, corps.regleId(), a);
         return ResponseEntity.noContent().build();
     }

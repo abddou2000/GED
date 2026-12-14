@@ -27,6 +27,7 @@ import { SkeletonTable } from '../../../core/skeleton-table/skeleton-table';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { DocumentService, messageErreurTelechargement } from '../../document/document.service';
 import { DocumentItem } from '../../document/document.model';
+import { DocumentUpload, DonneesDepot } from '../../document/document-upload/document-upload';
 import { SelectionToggle } from '../../../core/selection-toggle/selection-toggle';
 import { teinteAvatar, encreAvatar } from '../../../core/avatar';
 
@@ -340,6 +341,27 @@ export class WorkspaceList implements OnInit {
    * chaque nœud : l'action paraît si l'utilisateur exerce la permission
    * quelque part, et le serveur tranche nœud par nœud (403 tracé).
    */
+
+  /** Déposer un fichier dans ce dossier (évolution du 14/12/2026) : DEPOSER. */
+  peutDeposer(): boolean { return this.auth.peut('DEPOSER'); }
+
+  /**
+   * Dépôt depuis l'arbre : le formulaire s'ouvre avec ce dossier choisi et ne
+   * propose que les types qui valent pour lui. Le dossier s'ouvre ensuite sur
+   * ses documents, le nouveau compris.
+   */
+  deposer(id: string): void {
+    const data: DonneesDepot = { dossierId: id };
+    this.dialog.open(DocumentUpload, { data, width: '560px', maxWidth: '95vw', autoFocus: false })
+      .afterClosed().subscribe(issue => {
+        if (!issue) return;
+        this.docsParDossier.set({});
+        const ouverts = new Set(this.expanded()).add(id);
+        this.expanded.set(ouverts);
+        for (const n of ouverts) this.chargerDocs(n);
+        this.notify.success('Document déposé.');
+      });
+  }
 
   /** Archiver / désarchiver un dossier (D10) : ARCHIVER. */
   peutArchiver(): boolean { return this.auth.peut('ARCHIVER'); }

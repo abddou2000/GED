@@ -111,8 +111,9 @@
           <span class="tb-titre">Documents</span>
           <span class="tb-sub">{{ docs().length }}</span>
         </div>
-        <!-- Espace d'échange (D12, ANO-F-016) : déposer ici, dossier cible au choix. -->
-        @if (echange() && peut('DEPOSER')) {
+        <!-- Déposer ici (évolution du 14/12/2026 ; espace d'échange, D12) : le formulaire
+             s'ouvre avec ce dossier choisi. -->
+        @if (peut('DEPOSER')) {
           <button mat-stroked-button type="button" class="deposer-ici" (click)="deposerIci()">
             <mat-icon svgIcon="nav-upload"></mat-icon> Déposer ici
           </button>
@@ -168,7 +169,7 @@
               <div class="empty-state">
                 <span class="empty-ic"><mat-icon svgIcon="inbox"></mat-icon></span>
                 <span class="empty-title">Aucun document</span>
-                <span class="empty-sub">Déposez un document depuis l'écran Documents.</span>
+                <span class="empty-sub">{{ peut('DEPOSER') ? 'Déposez les documents de ce dossier avec « Déposer ici ».' : 'Aucun document dans ce dossier.' }}</span>
               </div>
             </td>
           </tr>

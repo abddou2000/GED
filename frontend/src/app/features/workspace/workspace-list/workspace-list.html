@@ -237,6 +237,9 @@
         }
         <mat-menu #menu="matMenu">
           <button mat-menu-item (click)="ouvrir(n.id)"><mat-icon svgIcon="folder-open"></mat-icon><span>Ouvrir le dossier</span></button>
+          @if (peutDeposer()) {
+            <button mat-menu-item class="act-deposer" (click)="deposer(n.id)"><mat-icon svgIcon="nav-upload"></mat-icon><span>Déposer un fichier</span></button>
+          }
           <!-- Chaque action selon sa permission (ANO-F-018 ; le serveur décide, nœud par nœud). -->
           @if (peutCreerSousDossier()) {
             <button mat-menu-item class="act-sous-dossier" (click)="create(n.id)"><mat-icon svgIcon="folder-plus"></mat-icon><span>Créer un sous-dossier</span></button>

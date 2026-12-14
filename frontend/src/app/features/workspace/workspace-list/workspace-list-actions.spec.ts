@@ -84,9 +84,15 @@ describe('WorkspaceList — actions selon les permissions', () => {
       .map(b => b.textContent?.trim() ?? '');
   }
 
-  it('Utilisateur standard (Consulter, Déposer, Modifier) : seulement « Ouvrir le dossier »', () => {
+  it('Utilisateur standard (Consulter, Déposer, Modifier) : « Ouvrir le dossier » et, dans l\'arbre, « Déposer un fichier »', () => {
     identite(['CONSULTER', 'DEPOSER', 'MODIFIER']);
     expect(actionsTableau(ouvrir('table'))).toEqual(['Ouvrir le dossier']);
+    // Évolution du 14/12/2026 : déposer depuis le menu du dossier dans l'arbre.
+    expect(actionsArbre(ouvrir('tree'))).toEqual(['Ouvrir le dossier', 'Déposer un fichier']);
+  });
+
+  it('Consultation seule : pas de « Déposer un fichier »', () => {
+    identite(['CONSULTER']);
     expect(actionsArbre(ouvrir('tree'))).toEqual(['Ouvrir le dossier']);
   });
 

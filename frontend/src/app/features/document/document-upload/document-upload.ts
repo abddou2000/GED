@@ -18,7 +18,7 @@ import { DocumentService } from '../document.service';
 import { IndexationService } from '../../indexation/indexation.service';
 import { versDate, versIso } from '../../../core/dates';
 import { TypeDocumentService } from '../../type-document/type-document.service';
-import { SelectOption } from '../../type-document/type-document.model';
+import { DossierDepot, SelectOption } from '../../type-document/type-document.model';
 import { NIVEAUX_CONFIDENTIALITE } from '../document.model';
 import { Apercu, Proposition, lireBooleen } from '../../indexation/indexation.model';
 import { EtiquetteService } from '../../etiquette/etiquette.service';
@@ -50,7 +50,9 @@ type DemandeApercu = { typeId: string; fichier: File } | null;
  * l'espace où ranger le document, et celui d'où l'on vient, proposé par défaut.
  */
 export interface DonneesDepot {
+  /** Ancienne liste fournie par l'appelant (espace d'échange) : la liste vient désormais du serveur. */
   dossiers?: { id: string; name: string }[];
+  /** Dossier d'où l'on dépose (« Déposer ici », « Déposer un fichier ») : choisi par défaut. */
   dossierId?: string | null;
 }
 
@@ -90,7 +92,12 @@ export class DocumentUpload implements OnInit {
   private ref = inject(MatDialogRef<DocumentUpload, IssueDepot | false>);
   /** Dossiers de l'espace d'échange d'où le dépôt est lancé (ANO-F-016) ; vide ailleurs. */
   protected readonly donnees = inject<DonneesDepot | null>(MAT_DIALOG_DATA, { optional: true });
-  protected readonly dossiersCibles = this.donnees?.dossiers ?? [];
+  /**
+   * Dossiers où ranger un document du type choisi (évolution du 14/12/2026) :
+   * périmètre du type et droit Déposer, calculés par le serveur.
+   */
+  dossiersDepot = signal<DossierDepot[]>([]);
+  chargementDossiers = signal(false);
   private destroyRef = inject(DestroyRef);
 
   /** Types disponibles, avec leur plan — nécessaire pour prévenir quand il manque. */
@@ -163,16 +170,17 @@ export class DocumentUpload implements OnInit {
        serveur prend la date du dépôt. */
     objet: ['', Validators.maxLength(1000)],
     dateDocument: [null as Date | null],
-    /* Espace d'échange (D12, ANO-F-016) : dossier où ranger le document ; vide
-       = dossier du type. Le serveur refuse (422) un dossier hors de l'espace
-       d'échange du type. */
+    /* Dossier de rangement (évolution du 14/12/2026 ; espace d'échange, D12) :
+       vide = dossier du type ; obligatoire pour un type valable pour tous les
+       dossiers. Le serveur refuse (422) un dossier hors du périmètre du type. */
     noeudId: [this.donnees?.dossierId ?? null as string | null],
   });
 
   ngOnInit(): void {
     this.brancherSortiesDialogue();
     this.brancherApercu();
-    this.typeService.forSelect().subscribe(l => this.types.set(l));
+    // Depuis un dossier : seulement les types qui valent pour ce dossier.
+    this.typeService.forSelect(this.donnees?.dossierId ?? null).subscribe(l => this.types.set(l));
     /* Une page large plutôt qu'une pagination : le sélecteur doit proposer
        toutes les étiquettes d'un coup. Si le référentiel dépassait ce volume,
        il faudrait un point d'API dédié — le signaler ici vaut mieux que de
@@ -195,6 +203,7 @@ export class DocumentUpload implements OnInit {
     // `typeChoisi` à jour et pouvoir avertir dès la sélection.
     this.form.get('typeDocumentId')!.valueChanges.subscribe(id => {
       this.typeChoisi.set(this.types().find(x => x.id === id) ?? null);
+      this.chargerDossiers(this.typeChoisi());
       /* Changer de type change de plan, donc de champs : les saisies notées
          portaient sur des index qui n'existent plus ici. */
       this.saisisALaMain.clear();
@@ -220,6 +229,43 @@ export class DocumentUpload implements OnInit {
       } else if (nom.disabled) {
         nom.enable({ emitEvent: false });
       }
+    });
+  }
+
+  /**
+   * Dossiers proposés pour le type choisi. Le choix par défaut : le dossier
+   * d'où l'on dépose, sinon celui déjà choisi, sinon le dossier du type, sinon
+   * le seul dossier possible. Un type valable pour tous les dossiers (dossierId
+   * explicitement null) exige un choix ; un serveur qui ne donne pas ce champ
+   * garde le comportement d'avant (dossier du type).
+   */
+  private chargerDossiers(t: SelectOption | null): void {
+    const champ = this.form.get('noeudId')!;
+    this.dossiersDepot.set([]);
+    champ.setValidators(t && t.dossierId === null ? Validators.required : null);
+    champ.updateValueAndValidity({ emitEvent: false });
+    if (!t) return;
+    this.chargementDossiers.set(true);
+    this.typeService.dossiersDepot(t.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: reponse => {
+        this.chargementDossiers.set(false);
+        const liste = Array.isArray(reponse) ? reponse : [];
+        if (this.typeChoisi()?.id !== t.id) return;   // réponse d'un type déjà quitté
+        this.dossiersDepot.set(liste);
+        const possible = (id: string | null | undefined) => !!id && liste.some(d => d.id === id);
+        const origine = this.donnees?.dossierId ?? null;
+        const choix = [origine, champ.value as string | null].find(possible)
+          ?? liste.find(d => d.dossierDuType)?.id
+          ?? (liste.length === 1 ? liste[0].id : null);
+        champ.setValue(choix, { emitEvent: false });
+        /* Choix exigé aussi quand on ne peut pas déposer dans le dossier du type
+           lui-même (droits posés sur un sous-dossier seulement) : sans choix, le
+           serveur refuserait le dépôt dans le dossier du type. */
+        const exige = t.dossierId === null || (t.dossierId !== undefined && !liste.some(d => d.dossierDuType));
+        champ.setValidators(exige ? Validators.required : null);
+        champ.updateValueAndValidity({ emitEvent: false });
+      },
+      error: () => { this.chargementDossiers.set(false); this.dossiersDepot.set([]); },
     });
   }
 

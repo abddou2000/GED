@@ -110,12 +110,13 @@ class TypeDocumentApiTest {
     }
 
     @Test
-    @DisplayName("3. Dossier manquant refusé (400)")
+    @DisplayName("3. Sans dossier : type valable pour tous les dossiers (évolution du 14/12/2026)")
     void missingWorkspace() throws Exception {
         mvc.perform(post(BASE).contentType(APPLICATION_JSON)
                         .content("{\"code\":\"TD-X\",\"typeDeDocument\":\"X\",\"description\":\"d\",\"typeAutorise\":[\"pdf\"],\"tailleMaxMo\":10}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.erreurs.workspaceId").exists());
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value("TD-X"))
+                .andExpect(jsonPath("$.workspace").value(org.hamcrest.Matchers.nullValue()));
     }
 
     @Test
