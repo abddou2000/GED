@@ -24,6 +24,14 @@ interface DialogData {
   index: IndexField | null;
 }
 
+/** Repères par index, au plus (règle du serveur). */
+export const REPERES_MAX = 10;
+
+/** Clé de comparaison d'un repère : sans majuscules ni accents. */
+function cleRepere(r: string): string {
+  return r.normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase();
+}
+
 /** Formulaire créer / éditer un index — le champ « Valeurs » n'apparaît qu'en type Liste. */
 @Component({
   selector: 'app-index-form',
@@ -51,6 +59,16 @@ export class IndexForm implements OnInit {
   /** Signalé au moment d'enregistrer : une liste sans option ne propose rien. */
   erreurValeurs = signal(false);
 
+  /**
+   * Repères (évolution MMED du 14/12/2026, demande 2) : les libellés qui
+   * précèdent la valeur dans le document (« Marché n° », « N° de marché »…),
+   * par ordre de priorité. Entrée seule les valide : une virgule peut faire
+   * partie d'un libellé.
+   */
+  readonly separateursRepere = [ENTER] as const;
+  readonly reperesMax = REPERES_MAX;
+  reperes = signal<string[]>([]);
+
   form: FormGroup = this.fb.group({
     nomIndex: ['', Validators.required],
     code: ['', Validators.required],
@@ -76,7 +94,21 @@ export class IndexForm implements OnInit {
         indexDeGroupage: x.indexDeGroupage,
       });
       this.valeursListe.set((x.valeurs ?? '').split(',').map(v => v.trim()).filter(Boolean));
+      this.reperes.set(x.reperes ?? []);
     }
+  }
+
+  ajouterRepere(e: MatChipInputEvent): void {
+    const r = (e.value ?? '').replace(/\s+/g, ' ').trim();
+    // Même règle que le serveur : « Marché n° » et « MARCHE N° » sont un seul repère.
+    if (r && this.reperes().length < REPERES_MAX && !this.reperes().some(x => cleRepere(x) === cleRepere(r))) {
+      this.reperes.update(l => [...l, r]);
+    }
+    e.chipInput.clear();
+  }
+
+  retirerRepere(r: string): void {
+    this.reperes.update(l => l.filter(x => x !== r));
   }
 
   ajouterValeur(e: MatChipInputEvent): void {
@@ -112,6 +144,7 @@ export class IndexForm implements OnInit {
       valeurParDefaut: (v.fieldType === 'BOOLEEN' ? ouiNon(v.valeurParDefaut) : v.valeurParDefaut?.trim()) || null,
       obligatoire: v.obligatoire, indexePourRecherche: v.indexePourRecherche,
       indexDeGroupage: v.indexDeGroupage,
+      reperes: this.reperes(),
     };
     this.loading.set(true);
     const call = this.data.index

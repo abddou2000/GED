@@ -56,6 +56,28 @@
       }
     }
 
+    <mat-form-field appearance="outline" class="full reperes" subscriptSizing="dynamic">
+      <mat-label>Repères dans le document</mat-label>
+      <mat-chip-grid #grilleReperes aria-label="Repères dans le document">
+        @for (r of reperes(); track r) {
+          <mat-chip-row (removed)="retirerRepere(r)">
+            {{ r }}
+            <button matChipRemove [attr.aria-label]="'Retirer ' + r">
+              <mat-icon svgIcon="close"></mat-icon>
+            </button>
+          </mat-chip-row>
+        }
+        <input class="saisie-repere" placeholder="Ex. Marché n° puis Entrée"
+               [matChipInputFor]="grilleReperes"
+               [matChipInputSeparatorKeyCodes]="separateursRepere"
+               [matChipInputAddOnBlur]="true"
+               [disabled]="reperes().length >= reperesMax"
+               (matChipInputTokenEnd)="ajouterRepere($event)" />
+      </mat-chip-grid>
+      <mat-hint>La GED lit la valeur qui suit l'un de ces repères dans le texte du document (PDF ou OCR).
+        Facultatif : sans repère, la valeur vient du nom du fichier.</mat-hint>
+    </mat-form-field>
+
     <mat-form-field appearance="outline" class="full">
       <mat-label>Valeur par défaut</mat-label>
       @if (isBooleen) {

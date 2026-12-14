@@ -159,6 +159,8 @@ public class IndexService {
         x.setObligatoire(req.obligatoire());
         x.setIndexePourRecherche(req.indexePourRecherche());
         x.setIndexDeGroupage(req.indexDeGroupage());
+        // Repères (demande 2) : hors définition versionnée du plan, ils ne créent pas de version.
+        x.setReperes(Reperes.versTexte(req.reperes()));
     }
 
     private static String blankToNull(String s) {

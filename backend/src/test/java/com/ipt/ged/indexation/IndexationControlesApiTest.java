@@ -275,4 +275,21 @@ class IndexationControlesApiTest {
             cible.setHorloge(null);
         }
     }
+
+    @Test
+    @DisplayName("12. Lecture du contenu désactivée (défaut, §4.3.3) : des repères ne font pas lire le document")
+    void reperesSansLectureDuContenu() throws Exception {
+        IndexField fournisseur = indexRepository.findById(idFournisseur).orElseThrow();
+        fournisseur.setReperes("Fournisseur");
+        indexRepository.save(fournisseur);
+        byte[] pdf = LectureContenuApiTest.pdf(List.of(List.of(
+                "Fournisseur : Société Atlas Travaux", "Montant : 1 200,00 DH")));
+        mvc.perform(multipart(BASE + "/apercu")
+                        .file(new MockMultipartFile("file", "ACME_100.pdf", "application/pdf", pdf))
+                        .param("typeDocumentId", String.valueOf(typeId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.provenanceTexte").value("AUCUNE"))
+                .andExpect(jsonPath("$.champs[0].valeurProposee").value("ACME"))
+                .andExpect(jsonPath("$.champs[0].source").value("NOM_FICHIER"));
+    }
 }

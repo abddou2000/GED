@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd"
+        logicalFilePath="db/changelog/changesets/202612151000_index_reperes.xml">
+
+    <!--
+        Évolution MMED (réunion du 14/12/2026, demande 2) : chaque index peut
+        porter des REPÈRES, les libellés qui précèdent sa valeur dans le
+        document (« Marché n° », « Décompte provisoire n° »…). Au dépôt, la GED
+        les cherche dans les premières pages et propose la valeur qui suit,
+        quand la lecture du contenu est activée (ged.indexation.lecture-contenu).
+
+        Colonne facultative, vide pour tous les index existants : aucun
+        comportement ne change à la mise à jour.
+
+        Retour arrière : la colonne est retirée. Seuls les repères saisis sont
+        perdus (configuration) ; aucune donnée de document n'est touchée.
+    -->
+    <changeSet id="202612151000-1" author="ged">
+        <comment>Index : repères de lecture du contenu au dépôt (évolution du 14/12/2026, demande 2).</comment>
+        <addColumn schemaName="${database.defaultSchemaName}" tableName="index_def">
+            <column name="reperes" type="TEXT"
+                    remarks="Repères de lecture du contenu, un par ligne : libellés qui précèdent la valeur dans le document."/>
+        </addColumn>
+        <rollback>
+            <dropColumn schemaName="${database.defaultSchemaName}" tableName="index_def" columnName="reperes"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

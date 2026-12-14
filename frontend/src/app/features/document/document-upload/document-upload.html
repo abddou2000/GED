@@ -121,6 +121,13 @@
             @if (a.avertissement) {
               <p class="avert"><mat-icon svgIcon="alert"></mat-icon> {{ a.avertissement }}</p>
             }
+            @if (lectureParOcr(a)) {
+              <p class="lecture ocr"><mat-icon svgIcon="alert"></mat-icon>
+                <span>Valeurs lues par <strong>reconnaissance optique</strong> (scan) : relisez-les, la lecture peut se tromper.</span></p>
+            }
+            @if (a.lectureDocument) {
+              <p class="lecture"><mat-icon svgIcon="nav-type"></mat-icon> <span>{{ a.lectureDocument }}</span></p>
+            }
           }
         }
 
@@ -134,9 +141,14 @@
                   </span>
                   @if (indexationAuto()) {
                     @if (c.reconnue) {
-                      <!-- Seul le nom du fichier propose des valeurs : le contenu
-                           n'alimente aucun index (dossier technique §4.3.3). -->
-                      <span class="p-src">nom du fichier</span>
+                      <!-- Source de la valeur : lue après un repère dans le document
+                           (demande 2 du 14/12/2026, lecture activée) ou nom du fichier. -->
+                      @if (c.source === 'DOCUMENT') {
+                        <span class="p-src contenu doc-src"
+                              matTooltip="Valeur lue dans le document, après un repère de l'index : relisez-la">document{{ c.page ? ' · p. ' + c.page : '' }}</span>
+                      } @else {
+                        <span class="p-src">nom du fichier</span>
+                      }
                     } @else {
                       <span class="p-src ko" [matTooltip]="c.motif || ''">à saisir</span>
                     }

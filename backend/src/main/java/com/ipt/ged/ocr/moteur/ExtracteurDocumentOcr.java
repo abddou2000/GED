@@ -29,7 +29,10 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.zip.ZipEntry;
@@ -113,6 +116,145 @@ public class ExtracteurDocumentOcr {
                     "lecture impossible (" + type + ") : " + e.getMessage(), e);
         }
         throw new EchecOcrException(EchecOcrException.Motif.FORMAT_NON_SUPPORTE, "format « " + typeMime + " »");
+    }
+
+    /* ---------- lecture au dépôt : premières pages, page par page ---------- */
+
+    /**
+     * Pages lues au dépôt.
+     *
+     * @param pages            texte de chaque page lue, dans l'ordre (page 1 en tête) ;
+     * @param nbPagesDocument  pages du document ;
+     * @param pagine           faux pour un format sans pages (texte, bureautique) : un seul bloc ;
+     * @param tronque          le document compte d'autres pages, non lues (plafond ou échéance).
+     */
+    public record PagesLues(List<String> pages, int nbPagesDocument, boolean pagine,
+                            TexteDocument.Provenance provenance, boolean tronque) {
+    }
+
+    /**
+     * Texte des premières pages d'un document, <b>page par page</b> : lecture des
+     * valeurs d'index par repères au moment du dépôt (évolution MMED du
+     * 14/12/2026, demande 2).
+     *
+     * <p>Même règle que la chaîne : couche texte de la page si elle en a une,
+     * sinon reconnaissance optique. La lecture s'arrête à {@code maxPages} ou à
+     * l'{@code echeance} : l'opérateur attend devant son formulaire et une page
+     * scannée coûte quelques secondes. Une page qui échoue après la première
+     * clôt la lecture sans perdre les pages déjà lues.</p>
+     */
+    public PagesLues premieresPages(InputStream contenu, String typeMime, String langue, int maxPages,
+                                    Instant echeance) throws EchecOcrException {
+        String type = typeMime == null ? "" : typeMime.toLowerCase(Locale.ROOT);
+        int plafond = Math.max(1, maxPages);
+        try {
+            if (PDF.equals(type)) return pdfPremieresPages(contenu, langue, plafond, echeance);
+            if (IMAGES.contains(type)) return imagesPremieresPages(contenu.readAllBytes(), langue, plafond, echeance);
+        } catch (EchecOcrException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new EchecOcrException(EchecOcrException.Motif.FICHIER_CORROMPU,
+                    "lecture impossible (" + type + ") : " + e.getMessage(), e);
+        }
+        // Texte natif (bureautique, texte brut) : pas de pagination fiable, un seul bloc.
+        TexteDocument t = extraire(contenu, typeMime, langue, SuiviPages.AUCUN);
+        return new PagesLues(List.of(t.texte()), t.nbPages(), false, t.provenance(), false);
+    }
+
+    private PagesLues pdfPremieresPages(InputStream contenu, String langue, int plafond, Instant echeance)
+            throws Exception {
+        PDDocument doc;
+        try {
+            doc = Loader.loadPDF(new RandomAccessReadBuffer(contenu), "", null, null,
+                    IOUtils.createMemoryOnlyStreamCache());
+        } catch (InvalidPasswordException e) {
+            throw new EchecOcrException(EchecOcrException.Motif.PROTEGE_PAR_MOT_DE_PASSE, "PDF protégé par mot de passe", e);
+        } catch (IOException e) {
+            throw new EchecOcrException(EchecOcrException.Motif.FICHIER_CORROMPU, "PDF illisible : " + e.getMessage(), e);
+        }
+        try (doc) {
+            int total = doc.getNumberOfPages();
+            int aLire = Math.min(total, plafond);
+            PDFTextStripper stripper = new PDFTextStripper();
+            stripper.setSortByPosition(true);
+            PDFRenderer rendu = new PDFRenderer(doc);
+            List<String> pages = new ArrayList<>();
+            int natives = 0, ocr = 0;
+            boolean interrompu = false;
+            for (int i = 0; i < aLire; i++) {
+                stripper.setStartPage(i + 1);
+                stripper.setEndPage(i + 1);
+                String page = stripper.getText(doc);
+                if (page != null && caracteresUtiles(page) >= seuilCaracteresParPage) {
+                    natives++;
+                } else {
+                    Duration reste = Duration.between(Instant.now(), echeance);
+                    if (reste.isNegative() || reste.isZero()) { interrompu = true; break; }
+                    try {
+                        BufferedImage image = rendu.renderImageWithDPI(i, dpi, ImageType.GRAY);
+                        page = moteur.reconnaitre(png(image), langue, plusCourt(reste, delaiParPage));
+                    } catch (EchecOcrException e) {
+                        if (pages.isEmpty()) throw e;
+                        interrompu = true;
+                        break;
+                    }
+                    ocr++;
+                }
+                pages.add(nettoyer(new StringBuilder(page == null ? "" : page)));
+            }
+            TexteDocument.Provenance p = ocr == 0 ? TexteDocument.Provenance.COUCHE_TEXTE
+                    : natives == 0 ? TexteDocument.Provenance.OCR : TexteDocument.Provenance.MIXTE;
+            return new PagesLues(pages, total, true, p, interrompu || total > aLire);
+        }
+    }
+
+    private PagesLues imagesPremieresPages(byte[] octets, String langue, int plafond, Instant echeance)
+            throws EchecOcrException, IOException {
+        List<String> pages = new ArrayList<>();
+        try (ImageInputStream iis = ImageIO.createImageInputStream(new ByteArrayInputStream(octets))) {
+            Iterator<ImageReader> lecteurs = iis != null ? ImageIO.getImageReaders(iis) : null;
+            int total = 1;
+            ImageReader lecteur = lecteurs != null && lecteurs.hasNext() ? lecteurs.next() : null;
+            try {
+                if (lecteur != null) {
+                    lecteur.setInput(iis);
+                    total = Math.max(1, lecteur.getNumImages(true));
+                }
+                if (lecteur == null || total == 1) {
+                    // Image simple, ou format que Java ne découpe pas : le moteur la lit d'un bloc.
+                    Duration reste = plusCourt(Duration.between(Instant.now(), echeance), delaiParPage);
+                    pages.add(nettoyer(new StringBuilder(texte(moteur.reconnaitre(octets, langue, reste)))));
+                    return new PagesLues(pages, 1, true, TexteDocument.Provenance.OCR, false);
+                }
+                int aLire = Math.min(total, plafond);
+                boolean interrompu = false;
+                for (int i = 0; i < aLire; i++) {
+                    Duration reste = Duration.between(Instant.now(), echeance);
+                    if (reste.isNegative() || reste.isZero()) { interrompu = true; break; }
+                    try {
+                        pages.add(nettoyer(new StringBuilder(texte(
+                                moteur.reconnaitre(png(lecteur.read(i)), langue, plusCourt(reste, delaiParPage))))));
+                    } catch (EchecOcrException e) {
+                        if (pages.isEmpty()) throw e;
+                        interrompu = true;
+                        break;
+                    }
+                }
+                return new PagesLues(pages, total, true, TexteDocument.Provenance.OCR, interrompu || total > aLire);
+            } finally {
+                if (lecteur != null) lecteur.dispose();
+            }
+        }
+    }
+
+    /** Le plus court des deux délais, et au moins une seconde. */
+    private static Duration plusCourt(Duration a, Duration b) {
+        Duration d = a.compareTo(b) <= 0 ? a : b;
+        return d.compareTo(Duration.ofSeconds(1)) < 0 ? Duration.ofSeconds(1) : d;
+    }
+
+    private static String texte(String s) {
+        return s == null ? "" : s;
     }
 
     /* ---------- PDF ---------- */

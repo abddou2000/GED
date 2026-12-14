@@ -51,9 +51,10 @@ export class IndexationService {
    * réécrire en TypeScript les ferait diverger au premier changement de règle.
    */
   apercu(typeDocumentId: string, fichier: File): Observable<Apercu> {
-    /* Le fichier accompagne la demande : le serveur lit son contenu quand le
-       nom ne suffit pas. Il n'est PAS conservé — il est recopié dans un
-       temporaire, lu, puis supprimé. Le dépôt reste un geste distinct. */
+    /* Le fichier accompagne la demande : le serveur en contrôle la taille et le
+       type et, si la lecture du contenu est activée (demande 2), en lit les
+       premières pages pour les repères des index. Il n'est PAS conservé : lu en
+       mémoire puis oublié. Le dépôt reste un geste distinct. */
     const fd = new FormData();
     fd.append('file', fichier);
     fd.append('typeDocumentId', String(typeDocumentId));

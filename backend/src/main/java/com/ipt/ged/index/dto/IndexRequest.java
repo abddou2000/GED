@@ -25,5 +25,8 @@ public record IndexRequest(
 
         boolean indexePourRecherche,
 
-        boolean indexDeGroupage
+        boolean indexDeGroupage,
+
+        /** Repères de lecture du contenu (demande 2 du 14/12/2026) ; absent ou vide : aucun. */
+        java.util.List<String> reperes
 ) {}

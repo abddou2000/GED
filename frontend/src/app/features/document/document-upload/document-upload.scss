@@ -63,16 +63,18 @@
   font-size: 12.5px; background: var(--marine-050); color: var(--ink);
 }
 .lecture mat-icon, .avert mat-icon { width: 15px; height: 15px; font-size: 15px; flex: 0 0 15px; }
+/* Le texte reste à côté de l'icône et passe à la ligne en dessous d'elle. */
+.lecture > span { flex: 1 1 0; min-width: 0; }
 /* L'OCR est faillible : on le signale en ambre — sens « à vérifier », pas erreur */
 .lecture.ocr, .avert { background: var(--ambre-050); color: #8a6212; }
 
 .prop-list { display: flex; flex-direction: column; gap: 2px; }
 .prop { padding-top: 4px; }
 
-.p-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 2px; }
+.p-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-bottom: 2px; }
 .p-nom { font-size: 12.5px; font-weight: 600; color: var(--ink); }
 .p-src {
-  font-size: 11px; color: var(--ink-soft);
+  font-size: 11px; color: var(--ink-soft); white-space: nowrap;
   padding: 1px 7px; border-radius: var(--r-pill); background: var(--surface);
 }
 .p-src.contenu { background: var(--marine-050); color: var(--navy); }

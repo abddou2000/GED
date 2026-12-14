@@ -51,6 +51,21 @@ public class IndexField extends Supprimable {
     @Column(name = "index_de_groupage", nullable = false)
     private boolean indexDeGroupage = false;
 
+    /**
+     * Repères de lecture du contenu, un par ligne (évolution MMED du 14/12/2026,
+     * demande 2) : libellés qui précèdent la valeur dans le document. Vide :
+     * l'index n'est proposé que depuis le nom du fichier, comme avant. Ils ne
+     * changent pas le sens de la métadonnée : hors de la définition versionnée
+     * du plan d'indexation.
+     */
+    @Column(columnDefinition = "text")
+    private String reperes;
+
+    /** Repères dans leur ordre de priorité. */
+    public java.util.List<String> listeReperes() {
+        return Reperes.depuisTexte(reperes);
+    }
+
 
     public IndexField(String code, String nomIndex) {
         this.code = code;

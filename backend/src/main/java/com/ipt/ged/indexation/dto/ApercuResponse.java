@@ -23,8 +23,11 @@ import java.util.List;
  *                   déductible
  * @param avertissement ce que la lecture n'a pas pu conclure, {@code null} si
  *                   tout a été déduit
- * @param provenanceTexte {@code COUCHE_TEXTE}, {@code OCR} ou {@code AUCUNE} —
- *                   comment le contenu a été lu, s'il l'a été
+ * @param provenanceTexte {@code COUCHE_TEXTE}, {@code OCR}, {@code MIXTE}, {@code NATIF} ou
+ *                   {@code AUCUNE} — comment le contenu a été lu au dépôt (repères,
+ *                   demande 2 du 14/12/2026), s'il l'a été
+ * @param lectureDocument ce que la lecture du document n'a pas pu faire (pages non
+ *                   lues, antivirus injoignable…), {@code null} sinon
  */
 public record ApercuResponse(
         String planNom,
@@ -34,10 +37,12 @@ public record ApercuResponse(
         int nbAttendus,
         String nomPropose,
         String avertissement,
-        String provenanceTexte) {
+        String provenanceTexte,
+        /** Ce que la lecture du document n'a pas pu faire (pages non lues, antivirus injoignable…) ; null sinon. */
+        String lectureDocument) {
 
     /** Le type ne porte aucun plan : il n'y a pas de champ à afficher. */
     public static ApercuResponse sansPlan() {
-        return new ApercuResponse(null, "_", List.of(), 0, 0, null, null, "AUCUNE");
+        return new ApercuResponse(null, "_", List.of(), 0, 0, null, null, "AUCUNE", null);
     }
 }

@@ -59,7 +59,7 @@ objets:
   GroupeResponse: Groupe de résultats de recherche (index de groupage).
   ResultatResponse: Document trouvé par une recherche.
   CritereResponse: Critère de recherche généré depuis un index « indexé pour recherche ».
-  ApercuResponse: Index déduits du nom d'un fichier avant dépôt ; rien n'est écrit.
+  ApercuResponse: Index déduits du document (repères) ou du nom d'un fichier avant dépôt ; rien n'est écrit.
   AnalyseResponse: Proposition d'indexation d'un document déposé ; rien n'est écrit.
   Proposition: Valeur proposée pour un index, avec le verdict du contrôle de type.
   DemandeConnexion: Identifiants de connexion.
@@ -263,7 +263,7 @@ champs:
   etat: {description: "État calculé de la clé.", exemple: "ACTIVE"}
   motif: {description: "Motif saisi (obligatoire pour un refus ou une révocation).", exemple: "Pièces justificatives manquantes"}
   detail: {description: "Explication lisible.", exemple: "Période scellée sans enregistrement attendu."}
-  source: {description: "Origine de la valeur proposée : NOM_FICHIER, CONTENU, ou nul.", exemple: "NOM_FICHIER"}
+  source: {description: "Origine de la valeur proposée : DOCUMENT (lue après un repère, lecture du contenu activée), NOM_FICHIER, ou nul.", exemple: "DOCUMENT"}
   reference: {description: "Référence composée du document selon la charte du plan.", exemple: "MAR_2026_014"}
   document: {description: "Document concerné.", exemple: null}
   count: {description: "Nombre d'éléments.", exemple: 12}
@@ -321,6 +321,8 @@ champs:
   nomIndex: {description: "Nom affiché de l'index.", exemple: "Numéro de marché"}
   fieldType: {description: "Type de valeur de l'index : TEXTE, NOMBRE, DATE ou LISTE.", exemple: "TEXTE"}
   valeurs: {description: "Valeurs autorisées, séparées par des virgules (type LISTE seulement).", exemple: "Travaux,Fournitures,Services"}
+  reperes: {description: "Repères de lecture du contenu, par priorité (10 au plus) : libellés qui précèdent la valeur dans le document. Vide : valeur proposée depuis le nom du fichier seulement.", exemple: ["Marché n°", "N° de marché"]}
+  lectureDocument: {description: "Ce que la lecture du document au dépôt n'a pas pu faire (pages non lues, antivirus injoignable…) ; nul sinon.", exemple: "Lecture limitée aux 3 premières pages sur 12."}
   valeurParDefaut: {description: "Valeur proposée par défaut.", exemple: "Travaux"}
   obligatoire: {description: "Vrai si la valeur est exigée à l'indexation.", exemple: true}
   indexePourRecherche: {description: "Vrai si l'index devient un critère de recherche.", exemple: true}
@@ -399,7 +401,7 @@ champs:
   nbAttendus: {description: "Nombre total d'index du plan.", exemple: 4}
   nomPropose: {description: "Nom que porterait le document ; nul en nommage manuel.", exemple: "MAR_2026_014"}
   avertissement: {description: "Ce que la lecture n'a pas pu conclure ; nul si tout a été déduit.", exemple: "Deux index sur quatre seulement ont pu être déduits du nom du fichier."}
-  provenanceTexte: {description: "Comment le contenu a été lu : COUCHE_TEXTE, OCR ou AUCUNE.", exemple: "COUCHE_TEXTE"}
+  provenanceTexte: {description: "Comment le contenu a été lu : COUCHE_TEXTE, OCR, MIXTE, NATIF, ou AUCUNE (contenu non lu).", exemple: "COUCHE_TEXTE"}
   valeurProposee: {description: "Valeur déduite ; nulle si rien d'exploitable.", exemple: "2026-014"}
   valeurActuelle: {description: "Valeur déjà enregistrée ; nulle si le champ est vierge.", exemple: "2026-013"}
   reconnue: {description: "Vrai si la valeur proposée passe le contrôle de type.", exemple: true}
@@ -573,6 +575,7 @@ surcharges:
   GroupeResponse.libelle: {description: "Valeur de l'index de groupage commune au groupe.", exemple: "Travaux"}
   GroupeResponse.total: {description: "Nombre de documents du groupe.", exemple: 12}
   Proposition.motif: {description: "Pourquoi la proposition n'est pas retenue ; nul si elle l'est.", exemple: "Date invalide : 31/02/2026"}
+  Proposition.page: {description: "Page du document où la valeur a été lue (à partir de 1) ; nul si elle ne vient pas du document.", exemple: 1}
   RevocationRequest.motif: {description: "Motif de la révocation (obligatoire).", exemple: "Clé exposée dans un journal applicatif"}
   ApplicationRequest.code: {description: "Code de l'application : minuscules, chiffres et tirets, immuable.", exemple: "bureau-ordre"}
   ApplicationResponse.code: {description: "Code de l'application.", exemple: "bureau-ordre"}

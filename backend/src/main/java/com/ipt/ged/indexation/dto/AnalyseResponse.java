@@ -39,12 +39,14 @@ public record AnalyseResponse(
             List<String> options,
             /** Valeur déduite ; null si rien d'exploitable. */
             String valeurProposee,
-            /** D'où vient la proposition : NOM_FICHIER, CONTENU, ou null si aucune. */
+            /** D'où vient la proposition : DOCUMENT (repères, demande 2), NOM_FICHIER, ou null si aucune. */
             String source,
             /** Valeur déjà enregistrée sur le document ; null si le champ est vierge. */
             String valeurActuelle,
             boolean reconnue,
             /** Pourquoi la proposition n'est pas retenue ; null si elle l'est. */
-            String motif
+            String motif,
+            /** Page du document où la valeur a été lue (source DOCUMENT, demande 2) ; null sinon. */
+            Integer page
     ) {}
 }

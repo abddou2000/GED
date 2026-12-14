@@ -11,6 +11,8 @@ export interface IndexField {
   obligatoire: boolean;
   indexePourRecherche: boolean;
   indexDeGroupage: boolean;
+  /** Repères de lecture du contenu (demande 2 du 14/12/2026) : libellés qui précèdent la valeur dans le document. */
+  reperes?: string[];
 }
 
 /** Corps envoyé pour créer / modifier un index. */
@@ -23,6 +25,7 @@ export interface IndexRequest {
   obligatoire: boolean;
   indexePourRecherche: boolean;
   indexDeGroupage: boolean;
+  reperes?: string[];
 }
 
 export interface PageResult<T> {

@@ -1,0 +1,177 @@
+package com.ipt.ged.indexation;
+
+import com.ipt.ged.index.IndexFieldType;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Lecture d'une valeur d'index après ses repères (évolution MMED du 14/12/2026,
+ * demande 2) : ce qui est lu, et surtout ce qui ne l'est pas — la GED ne devine
+ * jamais.
+ */
+class LectureReperesTest {
+
+    /** Page 1 d'un décompte, telle que la couche texte d'un PDF la rend (lignes triées par position). */
+    private static final String DECOMPTE = String.join("\n",
+            "Maître d'ouvrage Titulaire",
+            "Direction Administrative et Financière Nador Services SARL",
+            "DÉCOMPTE PROVISOIRE N° 3",
+            "Période du 01/11/2026 au 30/11/2026",
+            "Marché n° 12/2025",
+            "Objet du marché Nettoyage des locaux du siège",
+            "Date du décompte 30/11/2026",
+            "Bon de commande n° BC-2026-0418",
+            "Désignation Quantité Prix unitaire (DH) Montant (DH)",
+            "Nettoyage quotidien des bureaux 1 118 000,00 118 000,00",
+            "Montant du décompte TTC : 184 500,00 DH");
+
+    private static LectureReperes.ValeurLue lire(IndexFieldType nature, List<String> reperes, String... pages) {
+        return LectureReperes.chercher(nature, reperes, List.of(pages), List.of(), v -> true);
+    }
+
+    private static String valeur(IndexFieldType nature, String repere, String texte) {
+        LectureReperes.ValeurLue v = lire(nature, List.of(repere), texte);
+        return v == null ? null : v.valeur();
+    }
+
+    @Test
+    @DisplayName("Décompte : n° de marché, n° de décompte, date, montant, bon de commande, objet — avec leur page")
+    void decompte() {
+        assertEquals(new LectureReperes.ValeurLue("12/2025", 1),
+                lire(IndexFieldType.TEXTE, List.of("Marché n°", "N° de marché"), DECOMPTE));
+        assertEquals("3", valeur(IndexFieldType.NOMBRE, "Décompte provisoire n°", DECOMPTE));
+        assertEquals("2026-11-30", valeur(IndexFieldType.DATE, "Date du décompte", DECOMPTE));
+        assertEquals("184500", valeur(IndexFieldType.NOMBRE, "Montant du décompte TTC", DECOMPTE));
+        assertEquals("BC-2026-0418", valeur(IndexFieldType.TEXTE, "Bon de commande n°", DECOMPTE),
+                "un identifiant garde ses majuscules");
+        assertEquals("Nettoyage des locaux du siège", valeur(IndexFieldType.TEXTE, "Objet du marché", DECOMPTE));
+    }
+
+    @Test
+    @DisplayName("Repère cherché sans majuscules, accents ni espaces superflus ; « n° », « nº », « No » s'équivalent")
+    void repereTolerant() {
+        assertEquals("12/2025", valeur(IndexFieldType.TEXTE, "MARCHE  N°", "Marché n° 12/2025"));
+        assertEquals("12/2025", valeur(IndexFieldType.TEXTE, "Marché n°", "MARCHÉ Nº : 12/2025"));
+        assertEquals("12/2025", valeur(IndexFieldType.TEXTE, "Marché n°", "Marché No 12/2025"));
+        assertEquals("07/AO/MM/26", valeur(IndexFieldType.TEXTE, "Appel d'offres n°", "Appel d’offres N° 07/AO/MM/26"));
+        assertEquals("2026-11-30", valeur(IndexFieldType.DATE, "Date du décompte :", "Date du décompte - 30/11/2026"));
+    }
+
+    @Test
+    @DisplayName("Ligatures des PDF (« ﬁ ») et formes de compatibilité : le repère est trouvé, la valeur lue en clair")
+    void ligatures() {
+        assertEquals("Nador Services SARL", valeur(IndexFieldType.TEXTE, "Bénéficiaire", "Béné\uFB01ciaire : Nador Services SARL"));
+        assertEquals("Office", valeur(IndexFieldType.TEXTE, "Service", "Service : O\uFB03ce"),
+                "la valeur lue est rendue en lettres simples (ligature « ﬃ » dépliée)");
+        assertEquals("12/2025", valeur(IndexFieldType.TEXTE, "Marché n°", "Marché Nº 12/2025"));
+    }
+
+    @Test
+    @DisplayName("Repère entier : ni collé à une lettre avant (« Remontant »), ni suivi d'une lettre (« marchés »)")
+    void repereEntier() {
+        assertNull(valeur(IndexFieldType.NOMBRE, "Montant", "Remontant 1200"));
+        assertNull(valeur(IndexFieldType.TEXTE, "N° de marché", "N° de marchés publics 2026"));
+        assertNull(valeur(IndexFieldType.TEXTE, "Marché n°", "Marché nouveau 12/2025"), "« nouveau » n'est pas « n° »");
+    }
+
+    @Test
+    @DisplayName("Cellule de tableau : la valeur est lue à la ligne suivante, sauf pour un texte libre")
+    void ligneSuivante() {
+        assertEquals("2026-11-30", valeur(IndexFieldType.DATE, "Date du décompte", "Date du décompte\n30/11/2026"));
+        assertEquals("12/2025", valeur(IndexFieldType.TEXTE, "Marché n°", "Marché n°\n12/2025"));
+        assertNull(valeur(IndexFieldType.TEXTE, "Titulaire", "Titulaire\nNador Services SARL"),
+                "un texte libre à la ligne suivante peut être n'importe quel libellé : non lu");
+    }
+
+    @Test
+    @DisplayName("Premier repère d'abord, page par page ; la page retournée est celle de la valeur")
+    void ordreEtPage() {
+        LectureReperes.ValeurLue v = lire(IndexFieldType.TEXTE, List.of("Marché n°", "N° de marché"),
+                "N° de marché 99/2099", "Rappel\nMarché n° 12/2025");
+        assertEquals(new LectureReperes.ValeurLue("12/2025", 2), v, "le premier repère prime, même trouvé en page 2");
+    }
+
+    @Test
+    @DisplayName("Valeur refusée par le contrôle de l'index : la recherche continue (occurrence puis repère suivants)")
+    void valeurRefuseeRechercheContinue() {
+        String texte = "Date du décompte : à compléter\nDate du décompte : 30/11/2026";
+        assertEquals("2026-11-30", valeur(IndexFieldType.DATE, "Date du décompte", texte));
+
+        LectureReperes.ValeurLue v = LectureReperes.chercher(IndexFieldType.TEXTE, List.of("Marché n°", "N° de marché"),
+                List.of("Marché n° 12/2025\nN° de marché 15/2025"), List.of(), x -> !x.equals("12/2025"));
+        assertEquals("15/2025", v.valeur());
+
+        assertNull(LectureReperes.chercher(IndexFieldType.TEXTE, List.of("Marché n°"), List.of("Marché n° 12/2025"),
+                List.of(), x -> false), "rien d'accepté : rien de proposé");
+    }
+
+    @Test
+    @DisplayName("Après un repère de numéro, la valeur doit contenir un chiffre")
+    void numeroSansChiffre() {
+        assertNull(valeur(IndexFieldType.TEXTE, "Marché n°", "Marché n° en cours d'attribution"));
+        assertNull(valeur(IndexFieldType.TEXTE, "Marché n°", "Marché n°\nObjet du marché"));
+    }
+
+    @Test
+    @DisplayName("Nombres : milliers et décimales à la française ou non ; écriture ambiguë ou date refusées")
+    void nombres() {
+        assertEquals("184500", LectureReperes.nombre("184 500,00 DH"));
+        assertEquals("1250.50", LectureReperes.nombre("1.250,50"));
+        assertEquals("1250.50", LectureReperes.nombre("1,250.50"));
+        assertEquals("1234567", LectureReperes.nombre("1.234.567"));
+        assertEquals("1234567", LectureReperes.nombre("1 234 567"));
+        assertEquals("184500", LectureReperes.nombre("184500.00"));
+        assertEquals("-12.5", LectureReperes.nombre("-12,5"));
+        assertEquals("3", LectureReperes.nombre("3 du 30/11/2026"));
+        assertNull(LectureReperes.nombre("184.500"), "milliers ou décimales ? on ne devine pas");
+        assertNull(LectureReperes.nombre("12/2025"), "un n° de marché n'est pas un nombre");
+        assertNull(LectureReperes.nombre("2026-11-30"));
+        assertNull(LectureReperes.nombre("néant"));
+    }
+
+    @Test
+    @DisplayName("Dates : chiffres ou mois en lettres, ramenées en AAAA-MM-JJ ; date impossible refusée")
+    void dates() {
+        assertEquals("2026-11-30", LectureReperes.date("30/11/2026"));
+        assertEquals("2026-11-30", LectureReperes.date("30.11.2026"));
+        assertEquals("2026-01-05", LectureReperes.date("5-1-2026"));
+        assertEquals("2026-11-30", LectureReperes.date("2026-11-30"));
+        assertEquals("2026-11-30", LectureReperes.date("30 novembre 2026"));
+        assertEquals("2026-12-01", LectureReperes.date("le 1er décembre 2026"));
+        assertEquals("2026-08-15", LectureReperes.date("15 août 2026"));
+        assertNull(LectureReperes.date("31/02/2026"));
+        assertNull(LectureReperes.date("30/11/26"), "année sur deux chiffres : ambiguë");
+        assertNull(LectureReperes.date("novembre 2026"));
+    }
+
+    @Test
+    @DisplayName("Liste : la valeur permise écrite après le repère, la plus longue d'abord")
+    void liste() {
+        List<String> options = List.of("Clos", "Clos partiel", "Travaux", "Fournitures");
+        assertEquals("Travaux", LectureReperes.chercher(IndexFieldType.LISTE, List.of("Nature"),
+                List.of("Nature : travaux neufs"), options, v -> true).valeur());
+        assertEquals("Clos partiel", LectureReperes.option("clos partiel le 30/11/2026", options));
+        assertNull(LectureReperes.option("Closure", options));
+        assertNull(LectureReperes.option("Services", options));
+    }
+
+    @Test
+    @DisplayName("Texte libre : jusqu'au grand blanc (colonne suivante), ponctuation finale retirée, longueur bornée")
+    void texteLibre() {
+        assertEquals("Nador Services SARL", LectureReperes.texte("Nador Services SARL      Prestations"));
+        assertEquals("Nador Services SARL", LectureReperes.texte("Nador Services SARL."));
+        assertTrue(LectureReperes.texte("mot ".repeat(60)).length() <= LectureReperes.TEXTE_MAX);
+    }
+
+    @Test
+    @DisplayName("Oui / non")
+    void booleens() {
+        assertEquals("oui", LectureReperes.booleen("OUI"));
+        assertEquals("non", LectureReperes.booleen("non applicable"));
+        assertNull(LectureReperes.booleen("peut-être"));
+    }
+}

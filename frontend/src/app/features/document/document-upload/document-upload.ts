@@ -196,9 +196,10 @@ export class DocumentUpload implements OnInit {
       next: p => this.natures.set(new Map(p.content.map(i => [i.id, i]))),
       error: () => { /* on retombera sur du texte libre, jamais bloquant */ },
     });
-    // L'indexation automatique ne lit plus que le nom du fichier (charte du
-    // plan) : le contenu n'alimente aucun index (§4.3.3), elle ne dépend donc
-    // plus de l'état de la chaîne OCR.
+    // L'indexation automatique lit le nom du fichier (charte du plan) et, si la
+    // lecture du contenu est activée sur le serveur, les repères des index dans
+    // les premières pages (demande 2 du 14/12/2026, sinon §4.3.3). Cette lecture
+    // est faite par l'aperçu : elle ne dépend pas de la chaîne OCR asynchrone.
     // Le formulaire réactif n'est pas un signal : on suit le champ pour tenir
     // `typeChoisi` à jour et pouvoir avertir dès la sélection.
     this.form.get('typeDocumentId')!.valueChanges.subscribe(id => {
@@ -354,6 +355,15 @@ export class DocumentUpload implements OnInit {
   protected readonly valeursIndex = signal<Record<string, string>>({});
   /** Ce que le serveur a répondu au dernier aperçu — sert aux compteurs. */
   protected readonly apercu = signal<Apercu | null>(null);
+
+  /**
+   * Des valeurs viennent d'une page scannée (reconnaissance optique) : l'écran
+   * le dit, l'OCR peut se tromper (demande 2 du 14/12/2026).
+   */
+  protected lectureParOcr(a: Apercu): boolean {
+    return (a.provenanceTexte === 'OCR' || a.provenanceTexte === 'MIXTE')
+      && a.champs.some(c => c.source === 'DOCUMENT');
+  }
 
   /** Combien de champs restent vides — l'opérateur doit les voir avant de cliquer. */
   protected readonly manquants = computed(() =>

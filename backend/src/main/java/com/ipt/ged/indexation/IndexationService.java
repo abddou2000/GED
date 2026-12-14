@@ -7,6 +7,7 @@ import com.ipt.ged.common.Limites;
 import com.ipt.ged.common.PageResponse;
 import com.ipt.ged.document.ContraintesDepot;
 import com.ipt.ged.fichier.controle.ControleFichiers;
+import com.ipt.ged.fichier.controle.ReglesDepot;
 import com.ipt.ged.fichier.controle.SourceFichier;
 import com.ipt.ged.document.UploadDocument;
 import com.ipt.ged.document.UploadDocumentRepository;
@@ -48,9 +49,9 @@ import java.util.stream.Collectors;
 public class IndexationService {
 
     /**
-     * Provenance du texte des propositions : toujours « aucune » depuis le
-     * cloisonnement §4.3.3 (seul le nom de fichier propose des valeurs). Le
-     * champ reste dans les réponses pour la compatibilité de l'écran.
+     * Provenance du texte des propositions : « aucune » quand le contenu n'est
+     * pas lu (cloisonnement §4.3.3, toujours la règle par défaut) ; sinon celle
+     * des pages lues au dépôt pour les repères (demande 2 du 14/12/2026).
      */
     private static final String PROVENANCE_AUCUNE = "AUCUNE";
 
@@ -70,6 +71,8 @@ public class IndexationService {
     /** Journal d'audit : indexation enregistrée, valeurs avant et après (DAT §7.4.1). */
     private final AuditService audit;
     private final ControleFichiers controleFichiers;
+    /** Lecture des premières pages au dépôt, pour les repères (demande 2 du 14/12/2026). */
+    private final LectureContenuDepot lecture;
     /** Point d'application unique des droits (lot E3). */
     private final com.ipt.ged.autorisation.AccessPredicate droits;
 
@@ -369,9 +372,11 @@ public class IndexationService {
      * normalisation des dates — sont celles de {@link #analyser} : les
      * réimplémenter côté navigateur les ferait diverger au premier changement.</p>
      *
-     * <p>Le contenu du document n'est pas lu : il n'existe pas encore côté
-     * serveur. Ce qui n'est pas dans le nom du fichier reste donc à saisir, et
-     * la lecture du document prend le relais après le dépôt.</p>
+     * <p>Lecture du contenu (évolution MMED du 14/12/2026, demande 2) : quand
+     * elle est activée et qu'un index porte des <b>repères</b>, les premières
+     * pages du fichier sont lues et la valeur qui suit un repère est proposée,
+     * avec sa page. Ordre pour chaque index : repères, puis nom du fichier, puis
+     * saisie. Désactivée (défaut, §4.3.3), rien ne change.</p>
      */
     @Transactional(readOnly = true)
     public ApercuResponse apercu(UUID typeDocumentId, String nomFichier, MultipartFile fichier) {
@@ -388,39 +393,68 @@ public class IndexationService {
            décide, et il est toujours là. */
         ContraintesDepot.validerTypeVivant(type);
         ContraintesDepot.validerFormat(type, ContraintesDepot.extension(nomFichier));
-        // Même refus que le dépôt qu'il précède (taille 413, type réel 415) ;
-        // pas d'antivirus : le fichier n'est ni conservé ni ouvert ici.
-        if (fichier != null && !fichier.isEmpty()) {
-            controleFichiers.verifierTailleEtType(SourceFichier.de(fichier),
-                    controleFichiers.regles(type.getTailleMaxMo(), type.formatsAutorises()));
-        }
 
         PlanIndexation plan = type.getPlanIndexation();
-        if (plan == null) return ApercuResponse.sansPlan();
+        List<IndexField> champs = plan == null ? List.of()
+                : plan.getIndices().stream().filter(i -> !i.isSupprime()).toList();
 
-        List<IndexField> champs = plan.getIndices().stream().filter(i -> !i.isSupprime()).toList();
+        /* Lecture du contenu par repères (demande 2 du 14/12/2026) : seulement si
+           elle est activée — le §4.3.3 s'applique tant que MMED ne l'a pas levé
+           par écrit —, si un index du plan porte des repères et si le fichier
+           accompagne la demande. Le fichier est alors contrôlé comme au dépôt,
+           ANTIVIRUS COMPRIS, avant d'être ouvert. Sinon, même refus que le dépôt
+           (taille 413, type réel 415), sans antivirus : le fichier n'est ni
+           conservé ni ouvert. */
+        LectureContenuDepot.ContenuLu contenu = null;
+        if (fichier != null && !fichier.isEmpty()) {
+            ReglesDepot regles = controleFichiers.regles(type.getTailleMaxMo(), type.formatsAutorises());
+            if (lecture.actif() && champs.stream().anyMatch(c -> !c.listeReperes().isEmpty())) {
+                contenu = lecture.lire(fichier, type, regles);
+            } else {
+                controleFichiers.verifierTailleEtType(SourceFichier.de(fichier), regles);
+            }
+        }
         if (champs.isEmpty()) return ApercuResponse.sansPlan();
 
         String sep = plan.getSeparateur() == null || plan.getSeparateur().isEmpty() ? "_" : plan.getSeparateur();
         List<String> segments = decouper(nomFichier, sep);
 
-        /* Cloisonnement du §4.3.3 : « les champs d'indexation du formulaire de
-           dépôt ne sont en aucun cas alimentés par le contenu extrait de
-           l'OCR ». Seul le nom de fichier, saisi par l'opérateur, propose des
-           valeurs ; le contenu ne sert qu'à la recherche plein texte (lot E6). */
+        /* Pour chaque index : ses repères dans le document (si le contenu a été
+           lu), puis le nom du fichier, puis la saisie. Sans lecture du contenu
+           (défaut, cloisonnement §4.3.3), seul le nom du fichier propose des
+           valeurs, comme avant. Une valeur lue dans le document passe le même
+           contrôle qu'une saisie : la lecture n'a aucun passe-droit. */
+        boolean contenuLu = contenu != null && contenu.exploitable();
         List<AnalyseResponse.Proposition> propositions = new ArrayList<>();
         for (int i = 0; i < champs.size(); i++) {
             IndexField champ = champs.get(i);
-            String segment = segmentPour(champ, segments, i);
-            String motif = motifDeRejet(champ, segment, segments.size(), i);
-            String valeur = motif == null ? segment : null;
-            String source = valeur != null ? "NOM_FICHIER" : null;
-
+            List<String> options = versCritere(champ).options();
+            List<String> reperes = champ.listeReperes();
+            String valeur = null, source = null, motif = null;
+            Integer page = null;
+            if (contenuLu && !reperes.isEmpty()) {
+                LectureReperes.ValeurLue lue = LectureReperes.chercher(champ.getFieldType(), reperes,
+                        contenu.pages(), options, v -> motifDeRejet(champ, v, 1, 0) == null);
+                if (lue != null) {
+                    valeur = lue.valeur();
+                    source = "DOCUMENT";
+                    page = contenu.pagine() ? lue.page() : null;
+                }
+            }
+            if (valeur == null) {
+                String segment = segmentPour(champ, segments, i);
+                motif = motifDeRejet(champ, segment, segments.size(), i);
+                if (motif == null) {
+                    valeur = segment;
+                    source = "NOM_FICHIER";
+                } else if (contenuLu && !reperes.isEmpty()) {
+                    motif = "Repère introuvable dans le document (« " + String.join(" », « ", reperes) + " »). "
+                            + motif;
+                }
+            }
             propositions.add(new AnalyseResponse.Proposition(
                     champ.getId(), champ.getCode(), champ.getNomIndex(), champ.getFieldType().name(),
-                    versCritere(champ).options(),
-                    valeur, source,
-                    null, valeur != null, valeur != null ? null : motif));
+                    options, valeur, source, null, valeur != null, valeur != null ? null : motif, page));
         }
 
         int reconnus = (int) propositions.stream().filter(AnalyseResponse.Proposition::reconnue).count();
@@ -444,7 +478,8 @@ public class IndexationService {
         String avertissement = avertissementDeLecture(reconnus, champs, sep);
 
         return new ApercuResponse(plan.getNomDuPlan(), sep, propositions, reconnus, champs.size(),
-                nomPropose, avertissement, PROVENANCE_AUCUNE);
+                nomPropose, avertissement, contenuLu ? contenu.provenance() : PROVENANCE_AUCUNE,
+                contenu == null ? null : contenu.detail());
     }
 
     /**
@@ -504,7 +539,8 @@ public class IndexationService {
                     valeur, source,
                     actuelles.get(champ.getId()),
                     valeur != null,
-                    valeur != null ? null : motif));
+                    valeur != null ? null : motif,
+                    null));
         }
 
         int reconnus = (int) propositions.stream().filter(AnalyseResponse.Proposition::reconnue).count();

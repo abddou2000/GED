@@ -16,12 +16,13 @@ public record IndexResponse(
         String valeurParDefaut,
         boolean obligatoire,
         boolean indexePourRecherche,
-        boolean indexDeGroupage
+        boolean indexDeGroupage,
+        java.util.List<String> reperes
 ) {
     public static IndexResponse from(IndexField x) {
         return new IndexResponse(
                 x.getId(), x.getCode(), x.getNomIndex(), x.getFieldType().name(),
                 x.getValeurs(), x.getValeurParDefaut(),
-                x.isObligatoire(), x.isIndexePourRecherche(), x.isIndexDeGroupage());
+                x.isObligatoire(), x.isIndexePourRecherche(), x.isIndexDeGroupage(), x.listeReperes());
     }
 }

@@ -35,11 +35,13 @@ export interface Proposition {
   fieldType: TypeIndex;
   options: string[];
   valeurProposee: string | null;
-  /** D'où vient la proposition — le contenu lu dans le document, ou le nom du fichier. */
-  source: 'NOM_FICHIER' | 'CONTENU' | null;
+  /** D'où vient la proposition : lue après un repère dans le document (demande 2), ou le nom du fichier. */
+  source: 'DOCUMENT' | 'NOM_FICHIER' | 'CONTENU' | null;
   valeurActuelle: string | null;
   reconnue: boolean;
   motif: string | null;
+  /** Page du document où la valeur a été lue (source DOCUMENT) ; absente sinon. */
+  page?: number | null;
 }
 
 /**
@@ -79,7 +81,9 @@ export interface Apercu {
   /** Comment le contenu a été lu — `AUCUNE` si le nom du fichier a suffi.
       L'OCR se trompe : le taire faisait passer sa proposition pour une
       certitude, sans que personne sache qu'il fallait relire. */
-  provenanceTexte: 'COUCHE_TEXTE' | 'OCR' | 'AUCUNE';
+  provenanceTexte: 'COUCHE_TEXTE' | 'OCR' | 'MIXTE' | 'NATIF' | 'AUCUNE';
+  /** Ce que la lecture du document n'a pas pu faire (pages non lues, antivirus injoignable…). */
+  lectureDocument?: string | null;
 }
 
 /* ---------- Index booléen (ANO-F-020) ---------- */

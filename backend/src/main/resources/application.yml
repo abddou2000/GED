@@ -231,6 +231,21 @@ ged:
   #  (§12.6, §6.1.4, revue client D10), export de dossier (§12.10).
   #  Aucune purge ni aucun archivage automatique (P4, D10).
   # ------------------------------------------------------------
+  indexation:
+    # Lecture du contenu au dépôt pour proposer les index par REPÈRES (évolution MMED du
+    # 14/12/2026, demande 2) : pour chaque index qui porte des repères (« Marché n° »…), la GED
+    # lit les premières pages du fichier (couche texte, ou OCR d'un scan), antivirus passé, et
+    # propose la valeur qui suit le repère ; sinon le nom du fichier, sinon la saisie.
+    # DÉSACTIVÉE PAR DÉFAUT : le § 4.3.3 du dossier d'analyse (« les champs d'indexation du
+    # formulaire de dépôt ne sont en aucun cas alimentés par le contenu extrait de l'OCR »)
+    # s'applique tant que MMED n'a pas donné son accord écrit. Recette : GED_INDEXATION_LECTURE_CONTENU=true.
+    lecture-contenu:
+      actif: ${GED_INDEXATION_LECTURE_CONTENU:false}
+      pages-max: ${GED_INDEXATION_LECTURE_PAGES:3}    # pages lues au plus, depuis la première
+      delai-max: 25s                   # au-delà, seules les pages déjà lues servent
+      simultanees: 2                   # lectures en même temps sur cette instance (un cœur chacune pendant l'OCR)
+      attente-place: 5s                # sans place libre après ce délai, le nom du fichier sert seul
+
   cycledevie:
     travailleur:
       actif: true                    # jobs d'archivage de dossier et exports de fond

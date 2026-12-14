@@ -179,4 +179,8 @@
          dossiers ; son dossier devient facultatif (périmètre de rangement quand il est renseigné). -->
     <include file="changesets/202612150900_type_document_dossier_facultatif.xml" relativeToChangelogFile="true"/>
 
+    <!-- Évolution MMED du 14/12/2026 (demande 2) : repères des index, pour lire leur valeur dans le
+         document au dépôt (lecture activée par ged.indexation.lecture-contenu.actif). -->
+    <include file="changesets/202612151000_index_reperes.xml" relativeToChangelogFile="true"/>
+
 </databaseChangeLog>
