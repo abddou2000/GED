@@ -223,4 +223,57 @@ class LectureReperesTest {
         assertEquals("non", LectureReperes.booleen("non applicable"));
         assertNull(LectureReperes.booleen("peut-être"));
     }
+
+    /* ---- Pièges relevés par la campagne d'essai de 100 documents fictifs (14/12/2026) ---- */
+
+    @Test
+    @DisplayName("Montant coupé en fin de ligne à son espace de milliers : recollé avec la ligne suivante")
+    void montantCoupe() {
+        assertEquals("744000.80", valeur(IndexFieldType.NOMBRE, "est fixée à la somme de",
+                "L'estimation établie par le maître d'ouvrage est fixée à la somme de : 744\n000,80 DH TTC.\nLe contenu"));
+        assertEquals("1199000", valeur(IndexFieldType.NOMBRE, "est fixée à la somme de",
+                "est fixée à la somme de : 1\n199 000,00 DH TTC."));
+        assertEquals("3", valeur(IndexFieldType.NOMBRE, "Décompte n°",
+                "Décompte n° 3\nPériode du 01/11/2026 au 30/11/2026"), "rien à recoller sans trois chiffres en tête");
+    }
+
+    @Test
+    @DisplayName("Sous un en-tête de colonne, la ligne suivante est une ligne du tableau : rien n'y est lu")
+    void enTeteDeColonne() {
+        String tableau = String.join("\n", "N° Désignation Unité Qté Montant TTC",
+                "1 Prestation 1 U 1 61 234,50", "2 Prestation 2 U 1 61 234,50",
+                "Total TTC du décompte : 122 469,00 DH");
+        assertNull(valeur(IndexFieldType.NOMBRE, "Montant TTC", tableau), "« 1 » n'est pas le montant");
+        assertNull(valeur(IndexFieldType.TEXTE, "N° de facture", "Date N° de facture\n1 Prestation FA-26-0001"));
+        assertNull(valeur(IndexFieldType.DATE, "Date", "Désignation Date\n12/03/2026 Livraison du matériel"));
+        assertEquals("184500", valeur(IndexFieldType.NOMBRE, "Montant TTC", "Montant TTC\n184 500,00 DH"),
+                "une cellule qui ne porte que le montant reste lue");
+        assertEquals("100000", valeur(IndexFieldType.NOMBRE, "est fixé à la somme de",
+                "Le cautionnement provisoire est fixé à la somme de\nCent Mille Dirhams (100.000,00 DH)."));
+    }
+
+    @Test
+    @DisplayName("Objet entre guillemets ouvert à la ligne suivante ; repère tombé au milieu d'une phrase : rien")
+    void citationEtMilieuDePhrase() {
+        String rc = String.join("\n",
+                "Le présent règlement concerne l'appel d'offres ayant pour objet :",
+                "« AMÉNAGEMENT D'UN PARC URBAIN FICTIF ».",
+                "Le maître d'ouvrage peut modifier le dossier sans changer l'objet du marché. Ces modifications",
+                "sont communiquées à tous les concurrents.");
+        assertEquals("AMÉNAGEMENT D'UN PARC URBAIN FICTIF", valeur(IndexFieldType.TEXTE, "ayant pour objet", rc));
+        assertNull(valeur(IndexFieldType.TEXTE, "Objet du marché", rc), "« . Ces modifications » n'est pas un objet");
+        assertEquals("Nador Services SARL", LectureReperes.texte("« Nador Services SARL"));
+    }
+
+    @Test
+    @DisplayName("« N° » collé à une lettre ; « no » doit finir un mot ; traits de tableau lus par l'OCR")
+    void numeroColleEtTraitsOcr() {
+        assertEquals("AAD/AOO/20/2026", valeur(IndexFieldType.TEXTE, "Appel d'offres ouvert n°",
+                "APPEL D'OFFRES OUVERT N°AAD/AOO/20/2026"));
+        assertNull(valeur(IndexFieldType.TEXTE, "Contrat n°", "Contrat notifié le 12/03/2026"));
+        List<String> options = List.of("ACME Maroc", "Atlas Travaux", "Nador Services");
+        assertEquals("Atlas Travaux", LectureReperes.chercher(IndexFieldType.LISTE, List.of("Fournisseur"),
+                List.of("| Fournisseur | Atlas Travaux |"), options, v -> true).valeur());
+        assertEquals("FT-917/2026", valeur(IndexFieldType.TEXTE, "N° de facture", "N° de facture | FT-917/2026 |"));
+    }
 }

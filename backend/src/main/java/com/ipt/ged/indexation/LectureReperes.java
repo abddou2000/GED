@@ -25,12 +25,19 @@ import java.util.regex.Pattern;
  *   <li>le repère peut courir sur deux lignes (« AVIS D'APPEL D'OFFRES
  *       OUVERT » / « N°07/… ») ;</li>
  *   <li>la valeur est ce qui <b>suit</b> le repère sur la même ligne, après
- *       « : », « - » ou des espaces ; si la ligne s'arrête au repère (cellule
- *       de tableau), la ligne suivante est lue, sauf pour un texte libre ;
- *       un texte entre guillemets (« … ») est lu jusqu'au guillemet fermant,
- *       même sur plusieurs lignes ; un montant écrit en lettres est lu dans
- *       les chiffres entre parenthèses qui le suivent (« Cent Mille Dirhams
- *       (100.000,00 DH) ») ;</li>
+ *       « : », « - », des espaces ou un trait de tableau lu par l'OCR (« | ») ;
+ *       si la ligne s'arrête au repère (cellule de tableau), la ligne suivante
+ *       est lue à condition de ne porter que la valeur : sous un en-tête de
+ *       colonne « Montant TTC », la ligne « 1 Prestation … 54 000,00 » n'est
+ *       pas une valeur ; un texte libre n'y est lu que s'il s'ouvre par un
+ *       guillemet ; un texte entre guillemets (« … ») est lu jusqu'au guillemet
+ *       fermant, même sur plusieurs lignes ; un montant écrit en lettres est lu
+ *       dans les chiffres entre parenthèses qui le suivent (« Cent Mille Dirhams
+ *       (100.000,00 DH) ») ; un montant coupé en fin de ligne à son espace de
+ *       milliers (« 744 » / « 000,80 DH ») est recollé ;</li>
+ *   <li>un repère qui tombe au milieu d'une phrase (« l'objet du marché. Ces
+ *       modifications… ») ne donne rien : une valeur ne commence pas par un
+ *       point ni une virgule ;</li>
  *   <li>elle est lue selon la nature de l'index : date (« 30/11/2026 »,
  *       « 2026-11-30 », « 30 novembre 2026 »), nombre (« 184 500,00 DH » donne
  *       184500), valeur d'une liste, oui / non, texte : après un repère de
@@ -52,10 +59,11 @@ public final class LectureReperes {
     /** Longueur maximale d'un texte libre lu après un repère (objet d'un marché compris). */
     static final int TEXTE_MAX = 250;
 
-    private static final Pattern SEPARATEURS_EN_TETE = Pattern.compile("^[\\s:=\\-–—]+");
+    /** Séparateurs entre repère et valeur ; « | », « ¦ », « [ », « ] » : traits de tableau lus par l'OCR. */
+    private static final Pattern SEPARATEURS_EN_TETE = Pattern.compile("^[\\s:=\\-–—|¦\\[\\]]+");
     private static final Pattern GRAND_BLANC = Pattern.compile("\\s{3,}|\\t");
     /** Ponctuation et restes de guillemets en fin de valeur (l'OCR lit parfois « » » comme « > »). */
-    private static final Pattern PONCTUATION_FINALE = Pattern.compile("[\\s.,;:)\\]>»\"”]+$");
+    private static final Pattern PONCTUATION_FINALE = Pattern.compile("[\\s.,;:)\\]\\[|¦>»\"”]+$");
     private static final Pattern GUILLEMETS_EN_TETE = Pattern.compile("^[\\s«<\"“]+");
     private static final Pattern MARQUE_NUMERO = Pattern.compile(
             "(?:\\bn\\s*°|\\bno\\.?|\\bnum(?:ero)?\\.?|\\bref(?:erence)?\\.?|\\bn\\s*°\\s*de\\s+ref(?:erence)?\\.?)$");
@@ -87,6 +95,12 @@ public final class LectureReperes {
     /** Montant en lettres suivi de ses chiffres entre parenthèses, au plus une ligne plus bas, sans chiffre avant. */
     private static final Pattern NOMBRE_ENTRE_PARENTHESES = Pattern.compile(
             "^[^\\d()\\n]{0,80}(?:\\n[^\\d()\\n]{0,80})?\\(\\s*([0-9][0-9 .,\\u00A0\\u202F]*)");
+    /** Ce qui peut suivre un nombre seul sur sa ligne : unité, monnaie, ponctuation, trait de tableau. */
+    private static final Pattern UNITES_SEULES = Pattern.compile(
+            "(?i)^(?:\\s|[.,;:)\\]|¦»]|dhs?|mad|dirhams?|ttc|ht|eur|€|%)*$");
+    /** Suite d'un montant coupé en fin de ligne : un groupe de trois chiffres en tête de la ligne suivante. */
+    private static final Pattern GROUPE_EN_TETE = Pattern.compile(
+            "^\\d{3}(?:[ \\u00A0\\u202F]\\d{3})*(?:[.,]\\d{1,2})?(?![\\d.,/])");
     private static final String GUILLEMETS_OUVRANTS = "«\"“";
     private static final String GUILLEMETS_FERMANTS = "»\"”";
     /** Longueur maximale d'un texte entre guillemets. */
@@ -126,12 +140,20 @@ public final class LectureReperes {
                     String valeur;
                     if (!suite.isBlank()) {
                         valeur = lire(nature, suite, apres, options, numero);
-                    } else if (nature != IndexFieldType.TEXTE || numero) {
-                        // Cellule de tableau : la valeur est à la ligne suivante.
-                        String suivante = ligneSuivante(reste);
-                        valeur = suivante == null ? null : lire(nature, suivante, apres, options, numero);
                     } else {
-                        valeur = null;
+                        String suivante = ligneSuivante(reste);
+                        if (suivante == null) {
+                            valeur = null;
+                        } else if (nature != IndexFieldType.TEXTE || numero) {
+                            // Cellule de tableau : la valeur est SEULE à la ligne suivante.
+                            // Sous un en-tête de colonne, la ligne suivante est une ligne du
+                            // tableau (« 1 Prestation … 54 000,00 ») : rien n'y est lu.
+                            valeur = seuleSurLaLigne(nature, suivante, numero)
+                                    ? lire(nature, suivante, apres, options, numero) : null;
+                        } else {
+                            // Texte libre : seulement une citation « … » ouverte à la ligne suivante.
+                            valeur = citation(suivante, apres);
+                        }
                     }
                     if (valeur != null && acceptee.test(valeur)) return new ValeurLue(valeur, p + 1);
                 }
@@ -156,13 +178,18 @@ public final class LectureReperes {
         for (int i = 0; i < mots.length; i++) {
             if (i > 0) rx.append("\\s*");
             StringBuilder mot = new StringBuilder();
-            for (char c : mots[i].toCharArray()) {
-                if (c == '°') mot.append("\\s*[°o]");
+            char[] lettres = mots[i].toCharArray();
+            for (int j = 0; j < lettres.length; j++) {
+                char c = lettres[j];
+                boolean dernier = i == mots.length - 1 && j == lettres.length - 1;
+                // « n° » final : « N°AAD/… » est un numéro collé ; « no » doit finir un mot (« Notre »).
+                if (c == '°') mot.append(dernier ? "\\s*(?:°|o(?![\\p{L}]))" : "\\s*[°o]");
                 else mot.append(Pattern.quote(String.valueOf(c)));
             }
             rx.append(mot);
         }
-        rx.append("(?![\\p{L}])");
+        char fin = cle.charAt(cle.length() - 1);
+        if (Character.isLetterOrDigit(fin)) rx.append("(?![\\p{L}])");
         return Pattern.compile(rx.toString());
     }
 
@@ -228,7 +255,9 @@ public final class LectureReperes {
             case DATE -> date(s);
             case NOMBRE -> {
                 String n = nombre(s);
-                yield n != null ? n : nombreEntreParentheses(apres);
+                if (n == null) yield nombreEntreParentheses(apres);
+                String recolle = nombreCoupe(s, apres);
+                yield recolle != null ? recolle : n;
             }
             case LISTE -> option(s, options);
             case BOOLEEN -> booleen(s);
@@ -244,17 +273,71 @@ public final class LectureReperes {
 
     /** Texte entre guillemets, jusqu'au guillemet fermant (lignes jointes) ; sinon {@link #texte}. */
     static String citationOuTexte(String s, String apres) {
-        int type = GUILLEMETS_OUVRANTS.indexOf(s.charAt(0));
-        if (type >= 0 && apres != null) {
-            int debut = apres.indexOf(s.charAt(0));
-            int fin = debut < 0 ? -1 : apres.indexOf(GUILLEMETS_FERMANTS.charAt(type), debut + 1);
-            if (fin > debut && fin - debut <= CITATION_MAX) {
-                String cite = apres.substring(debut + 1, fin).replaceAll("\\s+", " ").strip();
-                cite = PONCTUATION_FINALE.matcher(GUILLEMETS_EN_TETE.matcher(cite).replaceFirst("")).replaceFirst("");
-                if (!cite.isEmpty()) return borne(cite);
+        String cite = citation(s, apres);
+        return cite != null ? cite : texte(s);
+    }
+
+    /** Citation ouverte en tête de {@code s} et fermée dans {@code apres}, sinon {@code null}. */
+    static String citation(String s, String apres) {
+        String t = s == null ? "" : s.strip();
+        if (t.isEmpty() || apres == null) return null;
+        int type = GUILLEMETS_OUVRANTS.indexOf(t.charAt(0));
+        if (type < 0) return null;
+        int debut = apres.indexOf(t.charAt(0));
+        int fin = debut < 0 ? -1 : apres.indexOf(GUILLEMETS_FERMANTS.charAt(type), debut + 1);
+        if (fin <= debut || fin - debut > CITATION_MAX) return null;
+        String cite = apres.substring(debut + 1, fin).replaceAll("\\s+", " ").strip();
+        cite = PONCTUATION_FINALE.matcher(GUILLEMETS_EN_TETE.matcher(cite).replaceFirst("")).replaceFirst("");
+        return cite.isEmpty() ? null : borne(cite);
+    }
+
+    /**
+     * La ligne ne porte que la valeur (cellule de tableau sous son libellé) : un
+     * nombre et son unité, une date, un identifiant ; une liste ou un oui / non
+     * se lisent en tête de ligne comme avant.
+     */
+    static boolean seuleSurLaLigne(IndexFieldType nature, String ligne, boolean numero) {
+        String t = ligne.strip();
+        return switch (nature) {
+            case NOMBRE -> {
+                if (NOMBRE_ENTRE_PARENTHESES.matcher(t).find()) yield true;   // « (100.000,00 DH) »
+                Matcher m = NOMBRE.matcher(t);
+                yield m.find() && UNITES_SEULES.matcher(t.substring(m.end())).matches();
             }
-        }
-        return texte(s);
+            case DATE -> {
+                String c = comparable(t);
+                for (Pattern p : List.of(DATE_JJ_MM_AAAA, DATE_AAAA_MM_JJ, DATE_EN_LETTRES)) {
+                    Matcher m = p.matcher(c);
+                    if (m.find()) yield PONCTUATION_FINALE.matcher(c.substring(m.end())).replaceFirst("").isBlank();
+                }
+                yield false;
+            }
+            case TEXTE -> {
+                if (!numero) yield false;
+                String id = identifiant(t);
+                yield id != null && id.equals(PONCTUATION_FINALE.matcher(t).replaceFirst("").replaceAll("\\s+", " "));
+            }
+            case LISTE, BOOLEEN -> true;
+        };
+    }
+
+    /**
+     * Montant coupé en fin de ligne à son espace de milliers : « 744 » termine la
+     * ligne, « 000,80 DH TTC » ouvre la suivante. Recollé seulement si la ligne
+     * suivante commence par un groupe de trois chiffres.
+     */
+    static String nombreCoupe(String s, String apres) {
+        String t = s.strip();
+        Matcher m = NOMBRE.matcher(t);
+        if (apres == null || !m.find() || !t.substring(m.end()).isBlank()) return null;
+        int i = apres.indexOf(t);
+        int finLigne = i < 0 ? -1 : apres.indexOf('\n', i + t.length());
+        if (finLigne < 0) return null;
+        String suivante = apres.substring(finLigne + 1);
+        int fin = suivante.indexOf('\n');
+        suivante = (fin < 0 ? suivante : suivante.substring(0, fin)).strip();
+        if (!GROUPE_EN_TETE.matcher(suivante).find()) return null;
+        return nombre(t + " " + suivante);
     }
 
     /** Date en tête de la suite, en AAAA-MM-JJ ; une date impossible (31/02) n'est pas lue. */
@@ -359,10 +442,15 @@ public final class LectureReperes {
         return r.chars().anyMatch(Character::isDigit) ? r : null;
     }
 
-    /** Texte libre : la suite de la ligne jusqu'à un grand blanc (colonne suivante), bornée. */
+    /**
+     * Texte libre : la suite de la ligne jusqu'à un grand blanc (colonne suivante),
+     * bornée. Une suite qui commence par un point ou une virgule n'est pas une
+     * valeur : le repère est tombé au milieu d'une phrase (« l'objet du marché. Ces… »).
+     */
     static String texte(String s) {
         String t = GRAND_BLANC.split(s, 2)[0].strip();
-        t = PONCTUATION_FINALE.matcher(t).replaceFirst("");
+        if (!t.isEmpty() && ".,;)".indexOf(t.charAt(0)) >= 0) return null;
+        t = PONCTUATION_FINALE.matcher(GUILLEMETS_EN_TETE.matcher(t).replaceFirst("")).replaceFirst("");
         return t.isEmpty() ? null : borne(t);
     }
 
