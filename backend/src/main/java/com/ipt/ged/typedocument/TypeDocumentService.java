@@ -110,14 +110,22 @@ public class TypeDocumentService {
         return TypeDocumentResponse.from(t, version);
     }
 
+    /**
+     * Code que recevrait un nouveau type de ce libellé : aperçu affiché pendant la
+     * saisie du formulaire (évolution du 14/12/2026), calculé comme à la création,
+     * suffixe d'unicité compris. Les codes des types sont déjà lisibles de tous.
+     */
+    @Transactional(readOnly = true)
+    public String codePropose(String libelle) {
+        return com.ipt.ged.common.CodeAutomatique.depuisNom(libelle, "TYPE", repo::existsByCodeIgnoreCase);
+    }
+
     // Aucune chaîne « create type_de_document » au catalogue : repli sur le
     // statut administrateur, décision par défaut à arbitrer.
     @Transactional
     public TypeDocumentResponse create(TypeDocumentRequest req) {
         // Code facultatif (évolution du 14/12/2026) : généré à partir du libellé.
-        String code = com.ipt.ged.common.CodeAutomatique.absent(req.code())
-                ? com.ipt.ged.common.CodeAutomatique.depuisNom(req.typeDeDocument(), "TYPE", repo::existsByCodeIgnoreCase)
-                : req.code().trim();
+        String code = com.ipt.ged.common.CodeAutomatique.absent(req.code()) ? codePropose(req.typeDeDocument()) : req.code().trim();
         if (repo.existsByCodeIgnoreCase(code)) {
             throw new IllegalArgumentException("Le code « " + code + " » est déjà utilisé");
         }

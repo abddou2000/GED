@@ -162,6 +162,24 @@ public class WorkSpaceService {
         return p.stream().map(Enum::name).sorted().toList();
     }
 
+    /**
+     * Code que recevrait un nouvel espace (parent vide) ou sous-dossier de ce nom :
+     * aperçu affiché pendant la saisie du formulaire de gestion des espaces
+     * (évolution du 14/12/2026), calculé comme à la création, suffixe d'unicité
+     * compris. Réservé à la gestion des espaces : seule elle saisit un code, et
+     * l'aperçu révèle les codes déjà pris, y compris hors de vos droits.
+     */
+    @Transactional(readOnly = true)
+    public String codePropose(String nom, UUID parentId) {
+        controle.exigerAdministration(CodePermission.GERER_ESPACES);
+        return codeDepuisNom(nom, parentId);
+    }
+
+    private String codeDepuisNom(String nom, UUID parentId) {
+        return com.ipt.ged.common.CodeAutomatique.depuisNom(nom, parentId == null ? "ESPACE" : "DOSSIER",
+                repo::existsByCodeIgnoreCase);
+    }
+
     @Transactional
     public WorkSpaceResponse create(WorkSpaceRequest req) {
         if (req.parentId() == null) {
@@ -179,8 +197,7 @@ public class WorkSpaceService {
         exigerNomLibre(req.name(), req.parentId(), null);
         // Code facultatif (évolution du 14/12/2026) : généré à partir du nom.
         String code = com.ipt.ged.common.CodeAutomatique.absent(req.code())
-                ? com.ipt.ged.common.CodeAutomatique.depuisNom(req.name(), req.parentId() == null ? "ESPACE" : "DOSSIER",
-                        repo::existsByCodeIgnoreCase)
+                ? codeDepuisNom(req.name(), req.parentId())
                 : req.code().trim();
         if (repo.existsByCodeIgnoreCase(code)) {
             throw new IllegalArgumentException("Le code « " + code + " » est déjà utilisé");

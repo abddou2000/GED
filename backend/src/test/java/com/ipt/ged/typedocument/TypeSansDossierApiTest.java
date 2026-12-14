@@ -276,4 +276,34 @@ class TypeSansDossierApiTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.code").value("LOT-SAISI-" + suffixe));
     }
+
+    @Test
+    @DisplayName("Code proposé pendant la saisie : celui que donne la création, suffixe d'unicité compris")
+    void codeProposePendantLaSaisie() throws Exception {
+        String libelle = "Ordre de service " + suffixe;
+        mvc.perform(get(TYPES + "/code-propose").param("nom", libelle))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("ORDRE-DE-SERVICE-" + suffixe));
+        assertEquals("ORDRE-DE-SERVICE-" + suffixe, creerType(libelle, null).get("code").asText());
+        mvc.perform(get(TYPES + "/code-propose").param("nom", libelle))
+                .andExpect(jsonPath("$.code").value("ORDRE-DE-SERVICE-" + suffixe + "-2"));
+
+        // Sous-dossier : l'aperçu est le code enregistré ; le même nom ailleurs reçoit le suffixe.
+        String nom = "Marché 20-2025 " + suffixe;
+        String espaces = "/api/v1/workspaces";
+        mvc.perform(get(espaces + "/code-propose").param("nom", nom).param("parentId", an2025.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("MARCHE-20-2025-" + suffixe));
+        mvc.perform(post(espaces).contentType(APPLICATION_JSON)
+                        .content("{\"name\":\"" + nom + "\",\"employeId\":\"" + jeu.employeId(Comptes.ADMIN)
+                                + "\",\"parentId\":\"" + an2025 + "\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value("MARCHE-20-2025-" + suffixe));
+        mvc.perform(get(espaces + "/code-propose").param("nom", nom).param("parentId", marche12.toString()))
+                .andExpect(jsonPath("$.code").value("MARCHE-20-2025-" + suffixe + "-2"));
+
+        // Les codes d'espaces ne sont proposés qu'à la gestion des espaces (ils révèlent les codes pris).
+        mvc.perform(get(espaces + "/code-propose").param("nom", nom).with(comme(U)))
+                .andExpect(status().isForbidden());
+    }
 }

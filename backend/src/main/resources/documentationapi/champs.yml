@@ -690,6 +690,8 @@ parametres:
   version: "Identifiant de la version à télécharger ; version courante par défaut."
   pourUtilisateur: "Identité dont on consulte les droits (identifiant d'annuaire ou UUID) : soi-même, l'utilisateur délégué, ou tout tiers avec la permission d'administration des droits."
   dossierId: Identifiant du dossier.
+  nom: "Nom ou libellé saisi, à partir duquel le code est proposé."
+  parentId: "Identifiant du dossier parent ; vide pour un espace racine."
   limite: "Nombre maximal de traitements listés (50 par défaut)."
   original: "Vrai pour télécharger l'original plutôt que la copie de conservation (document archivé)."
   debut: "Rang (en caractères, à partir de 0) du premier caractère de la plage de texte rendue (0 par défaut)."

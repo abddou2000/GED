@@ -1,10 +1,12 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatButtonModule } from '@angular/material/button';
+import { map } from 'rxjs/operators';
+import { AIDE_CODE_AUTOMATIQUE, CodeAutomatique } from '../../../core/code-automatique';
 import { TypeDocumentService } from '../type-document.service';
 import { FILE_TYPES, TypeDocument, TypeDocumentRequest, POINTS_DEPART } from '../type-document.model';
 import { WorkspaceService } from '../../workspace/workspace.service';
@@ -16,8 +18,10 @@ interface DialogData {
 }
 
 /**
- * Formulaire créer / éditer un type de document : rattachement à un dossier
- * (obligatoire) et à un plan d'indexation (facultatif), formats et taille max.
+ * Formulaire créer / éditer un type de document : dossier facultatif (vide : le
+ * type vaut pour tous les dossiers ; sinon ce dossier et ses sous-dossiers),
+ * plan d'indexation facultatif, formats et taille max. À la création, le code se
+ * remplit pendant la saisie du libellé et reste modifiable.
  */
 @Component({
   selector: 'app-type-document-form',
@@ -34,6 +38,7 @@ export class TypeDocumentForm implements OnInit {
   private workspaceService = inject(WorkspaceService);
   private planService = inject(PlanIndexationService);
   private ref = inject(MatDialogRef<TypeDocumentForm>);
+  private destroyRef = inject(DestroyRef);
   data = inject<DialogData>(MAT_DIALOG_DATA);
 
   readonly fileTypes = FILE_TYPES;
@@ -41,6 +46,9 @@ export class TypeDocumentForm implements OnInit {
   plans = signal<SelectOption[]>([]);
   loading = signal(false);
   serverError = signal<string | null>(null);
+  /** Création : code rempli pendant la saisie du libellé (évolution du 14/12/2026). */
+  codeAuto: CodeAutomatique | null = null;
+  readonly aideCode = AIDE_CODE_AUTOMATIQUE;
 
   form: FormGroup = this.fb.group({
     // Facultatif (évolution du 14/12/2026) : vide, le serveur le tire du libellé.
@@ -66,6 +74,10 @@ export class TypeDocumentForm implements OnInit {
   ngOnInit(): void {
     this.workspaceService.forSelect().subscribe(l => this.workspaces.set(l));
     this.planService.forSelect().subscribe(l => this.plans.set(l));
+    if (!this.data.type) {
+      this.codeAuto = new CodeAutomatique(this.form.get('typeDeDocument')!, this.form.get('code')!,
+        nom => this.service.codePropose(nom).pipe(map(r => r.code)), this.destroyRef);
+    }
 
     if (this.data.type) {
       const t = this.data.type;
@@ -87,7 +99,8 @@ export class TypeDocumentForm implements OnInit {
     }
     const v = this.form.value;
     const body: TypeDocumentRequest = {
-      code: (v.code ?? '').trim(), typeDeDocument: v.typeDeDocument, description: v.description,
+      code: this.codeAuto ? this.codeAuto.aEnvoyer() : (v.code ?? '').trim(),
+      typeDeDocument: v.typeDeDocument, description: v.description,
       workspaceId: v.workspaceId ?? null, planIndexationId: v.planIndexationId ?? null,
       typeAutorise: v.typeAutorise ?? [], tailleMaxMo: v.tailleMaxMo,
       // Renvoyés à chaque modification : les omettre effacerait la conservation du type.

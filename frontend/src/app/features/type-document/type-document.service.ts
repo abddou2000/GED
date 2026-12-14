@@ -21,6 +21,11 @@ export class TypeDocumentService {
     return this.http.get<SelectOption[]>(`${this.url}/for-select`, { params });
   }
 
+  /** Code que recevrait un nouveau type de ce libellé (aperçu pendant la saisie ; suffixe d'unicité compris). */
+  codePropose(nom: string): Observable<{ code: string }> {
+    return this.http.get<{ code: string }>(`${this.url}/code-propose`, { params: { nom } });
+  }
+
   /** Dossiers où l'utilisateur peut ranger un document de ce type (périmètre du type, droit Déposer). */
   dossiersDepot(typeId: string): Observable<DossierDepot[]> {
     return this.http.get<DossierDepot[]>(`${this.url}/${typeId}/dossiers-depot`);

@@ -55,6 +55,12 @@ public class TypeDocumentController {
     }
 
     /** Dossiers où l'appelant peut ranger un document de ce type (évolution du 14/12/2026). */
+    /** Code proposé pour un nouveau type (aperçu du formulaire ; la création le recalcule). */
+    @GetMapping("/code-propose")
+    public Map<String, String> codePropose(@RequestParam String nom) {
+        return Map.of("code", service.codePropose(nom));
+    }
+
     @GetMapping("/{id}/dossiers-depot")
     public List<Map<String, Object>> dossiersDepot(@PathVariable UUID id,
                                                    org.springframework.security.core.Authentication auth) {

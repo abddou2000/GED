@@ -29,6 +29,12 @@ export class WorkspaceService {
     return this.http.get<SelectOption[]>(`${this.url}/for-select`);
   }
 
+  /** Code que recevrait un nouvel espace ou sous-dossier de ce nom (aperçu pendant la saisie ; gestion des espaces). */
+  codePropose(nom: string, parentId: string | null): Observable<{ code: string }> {
+    const params: Record<string, string> = parentId ? { nom, parentId } : { nom };
+    return this.http.get<{ code: string }>(`${this.url}/code-propose`, { params });
+  }
+
   get(id: string): Observable<WorkSpace> {
     return this.http.get<WorkSpace>(`${this.url}/${id}`);
   }

@@ -1,10 +1,12 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatButtonModule } from '@angular/material/button';
+import { map } from 'rxjs/operators';
+import { AIDE_CODE_AUTOMATIQUE, CodeAutomatique } from '../../../core/code-automatique';
 import { WorkspaceService } from '../workspace.service';
 import { SelectOption, WorkSpace, WorkSpaceRequest } from '../workspace.model';
 import { EmployeService, Employe } from '../../../core/employe.service';
@@ -45,6 +47,10 @@ export class WorkspaceForm implements OnInit {
    *  champ masqué quand il est désactivé ; la valeur enregistrée est gardée. */
   workflowActif = () => this.modules.actif('workflow');
   private ref = inject(MatDialogRef<WorkspaceForm>);
+  private destroyRef = inject(DestroyRef);
+  /** Création : code rempli pendant la saisie du nom (évolution du 14/12/2026). */
+  codeAuto: CodeAutomatique | null = null;
+  readonly aideCode = AIDE_CODE_AUTOMATIQUE;
   data = inject<DialogData>(MAT_DIALOG_DATA);
 
   employes = signal<Employe[]>([]);
@@ -97,6 +103,11 @@ export class WorkspaceForm implements OnInit {
       this.hideParent = true;
       this.form.patchValue({ parentId: this.data.parentId });
     }
+    if (!this.data.workspace) {
+      this.codeAuto = new CodeAutomatique(this.form.get('name')!, this.form.get('code')!,
+        nom => this.service.codePropose(nom, this.form.get('parentId')!.value ?? null).pipe(map(r => r.code)),
+        this.destroyRef);
+    }
   }
 
   submit(): void {
@@ -107,7 +118,8 @@ export class WorkspaceForm implements OnInit {
     }
     const v = this.form.value;
     const body: WorkSpaceRequest = {
-      code: (v.code ?? '').trim(), name: v.name, description: v.description || null,
+      code: this.codeAuto ? this.codeAuto.aEnvoyer() : (v.code ?? '').trim(),
+      name: v.name, description: v.description || null,
       status: v.status, employeId: v.employeId,
       parentId: v.parentId ?? null, workflowId: v.workflowId,
       usageEspace: v.parentId ? undefined : v.usageEspace,

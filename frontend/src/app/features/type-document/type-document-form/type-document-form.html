@@ -6,8 +6,8 @@
     <div class="row">
       <mat-form-field appearance="outline" class="grow">
         <mat-label>Code</mat-label>
-        <input matInput formControlName="code" [placeholder]="isEdit ? '' : 'Automatique'" />
-        <mat-hint>{{ isEdit ? 'Vide : le code actuel est gardé' : 'Vide : généré à partir du type de document' }}</mat-hint>
+        <input matInput formControlName="code" [placeholder]="isEdit ? '' : 'Automatique'" (input)="codeAuto?.saisi()" />
+        <mat-hint>{{ isEdit ? 'Vide : le code actuel est gardé' : aideCode }}</mat-hint>
       </mat-form-field>
       <mat-form-field appearance="outline" class="grow">
         <mat-label>Type de document</mat-label>

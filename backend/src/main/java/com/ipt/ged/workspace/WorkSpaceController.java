@@ -51,6 +51,12 @@ public class WorkSpaceController {
         return service.tree();
     }
 
+    /** Code proposé pour un nouvel espace ou sous-dossier (aperçu du formulaire ; la création le recalcule). */
+    @GetMapping("/code-propose")
+    public Map<String, String> codePropose(@RequestParam String nom, @RequestParam(required = false) UUID parentId) {
+        return Map.of("code", service.codePropose(nom, parentId));
+    }
+
     @GetMapping("/for-select")
     public List<Map<String, Object>> forSelect() {
         return service.forSelect();
