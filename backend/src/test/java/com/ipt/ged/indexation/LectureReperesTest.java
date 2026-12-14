@@ -51,6 +51,55 @@ class LectureReperesTest {
         assertEquals("Nettoyage des locaux du siège", valeur(IndexFieldType.TEXTE, "Objet du marché", DECOMPTE));
     }
 
+    /**
+     * Avis d'appel d'offres : texte FICTIF de même forme qu'une pièce réelle (couche
+     * texte d'un PDF Word) — repère sur deux lignes, numéro avec espace, objet entre
+     * guillemets sur deux lignes, montant en lettres suivi des chiffres entre parenthèses.
+     */
+    private static final String AVIS = String.join("\n",
+            " AVIS D’APPEL D’OFFRES OUVERT ",
+            " N°07/AOO/MARCHICA MED/2026 ",
+            "  ",
+            " SEANCE PUBLIQUE ",
+            "Le Lundi 12 Janvier 2027 à 10h00, il sera procédé à l’ouverture des plis relatifs à l’appel d’offres ouvert sur ",
+            "offres de prix ayant pour objet : «AMÉNAGEMENT D’UN PARC URBAIN FICTIF DE LA ",
+            "CITE DE DÉMONSTRATION A NADOR». ",
+            "Le cautionnement provisoire est fixé à la somme de Cinquante Mille Dirhams ",
+            "(50.000,00 DH). ");
+
+    @Test
+    @DisplayName("Avis d'appel d'offres : n° sur la ligne après le repère, objet entre guillemets, caution en lettres puis chiffres")
+    void avisAppelOffres() {
+        assertEquals(new LectureReperes.ValeurLue("07/AOO/MARCHICA MED/2026", 1),
+                lire(IndexFieldType.TEXTE, List.of("Appel d'offres ouvert n°"), AVIS));
+        assertEquals("AMÉNAGEMENT D’UN PARC URBAIN FICTIF DE LA CITE DE DÉMONSTRATION A NADOR",
+                valeur(IndexFieldType.TEXTE, "ayant pour objet", AVIS));
+        assertEquals("50000", valeur(IndexFieldType.NOMBRE, "cautionnement provisoire est fixé à la somme de", AVIS));
+    }
+
+    @Test
+    @DisplayName("Règlement de consultation : repère coupé par un retour à la ligne, objet sur deux lignes")
+    void reglementDeConsultation() {
+        String page1 = "ROYAUME DU MAROC\nAppel d’offres ouvert N°07/AOO/MARCHICA MED/2026 \nRèglement de la Consultation";
+        String page3 = "Le présent règlement de consultation concerne l’appel d’offres ouvert sur offres de prix ayant\n"
+                + "pour objet : « AMÉNAGEMENT D’UN PARC URBAIN FICTIF \nDE LA CITE DE DÉMONSTRATION A NADOR. »";
+        assertEquals(new LectureReperes.ValeurLue("07/AOO/MARCHICA MED/2026", 1),
+                lire(IndexFieldType.TEXTE, List.of("Appel d'offres ouvert n°"), page1, "Sommaire", page3));
+        assertEquals(new LectureReperes.ValeurLue("AMÉNAGEMENT D’UN PARC URBAIN FICTIF DE LA CITE DE DÉMONSTRATION A NADOR", 3),
+                lire(IndexFieldType.TEXTE, List.of("ayant pour objet"), page1, "Sommaire", page3));
+    }
+
+    @Test
+    @DisplayName("Identifiant : segments « /… » joints, arrêt au premier mot sans barre ; nombre entre parenthèses seulement sans chiffre avant")
+    void identifiantsEtParentheses() {
+        assertEquals("12/2025", valeur(IndexFieldType.TEXTE, "Marché n°", "Marché n° 12/2025 du 15/01/2025"));
+        assertNull(valeur(IndexFieldType.NOMBRE, "Montant", "Montant de la tranche 2 (1 200 DH)"),
+                "un chiffre avant la parenthèse : rien n'est lu");
+        assertEquals("1200", valeur(IndexFieldType.NOMBRE, "Montant", "Montant : mille deux cents dirhams (1 200 DH)"));
+        assertEquals("AMÉNAGEMENT D’UN PARC FICTIF", valeur(IndexFieldType.TEXTE, "ayant pour objet",
+                "ayant pour objet : «AMÉNAGEMENT D’UN PARC FICTIF>»."), "reste de guillemet lu par l'OCR retiré");
+    }
+
     @Test
     @DisplayName("Repère cherché sans majuscules, accents ni espaces superflus ; « n° », « nº », « No » s'équivalent")
     void repereTolerant() {
