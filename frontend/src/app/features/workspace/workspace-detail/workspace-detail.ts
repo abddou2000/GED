@@ -20,6 +20,7 @@ import { DocumentUpload, DonneesDepot } from '../../document/document-upload/doc
 import { AuthService } from '../../../core/auth.service';
 import { ModulesService } from '../../../core/modules.service';
 
+import { messageErreur } from '../../../core/probleme';
 /**
  * Fiche d'un espace de travail — reprend la page « Overview » de l'application
  * d'origine : identité du dossier, sous-dossiers, documents qu'il contient.
@@ -263,7 +264,7 @@ export class WorkspaceDetail implements OnInit {
       if (!ok) return;
       this.documents.delete(doc.id).subscribe({
         next: () => { this.charger(); this.notify.success('Document supprimé.'); },
-        error: () => this.notify.error('Suppression impossible.'),
+        error: e => this.notify.error(messageErreur(e, 'Suppression impossible.')),
       });
     });
   }

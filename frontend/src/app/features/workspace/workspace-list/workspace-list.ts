@@ -31,6 +31,7 @@ import { DocumentUpload, DonneesDepot } from '../../document/document-upload/doc
 import { SelectionToggle } from '../../../core/selection-toggle/selection-toggle';
 import { teinteAvatar, encreAvatar } from '../../../core/avatar';
 
+import { messageErreur } from '../../../core/probleme';
 /**
  * Écran « Espaces de travail » — 2 vues (Tableau / Arbre), CRUD, déplacement,
  * archivage, corbeille. Création / édition en boîte de dialogue.
@@ -402,7 +403,7 @@ export class WorkspaceList implements OnInit {
       if (!ok) return;
       this.service.delete(id).subscribe({
         next: () => { this.load(); this.notify.success('Dossier supprimé.'); },
-        error: () => this.notify.error('Suppression impossible.'),
+        error: e => this.notify.error(messageErreur(e, 'Suppression impossible.')),
       });
     });
   }

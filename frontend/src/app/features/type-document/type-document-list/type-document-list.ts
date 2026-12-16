@@ -21,6 +21,7 @@ import { SkeletonTable } from '../../../core/skeleton-table/skeleton-table';
 import { SelectionToggle } from '../../../core/selection-toggle/selection-toggle';
 import { ModulesService } from '../../../core/modules.service';
 
+import { messageErreur } from '../../../core/probleme';
 /**
  * Écran « Type de document » — CRUD, corbeille, recherche. Création / édition
  * en boîte de dialogue.
@@ -224,7 +225,7 @@ export class TypeDocumentList implements OnInit {
       if (!ok) return;
       this.service.delete(id).subscribe({
         next: () => { this.load(); this.notify.success('Type de document supprimé.'); },
-        error: () => this.notify.error('Suppression impossible.'),
+        error: e => this.notify.error(messageErreur(e, 'Suppression impossible.')),
       });
     });
   }

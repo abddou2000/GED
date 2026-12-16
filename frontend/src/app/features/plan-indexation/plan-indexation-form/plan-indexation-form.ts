@@ -63,6 +63,8 @@ export class PlanIndexationForm implements OnInit {
 
   /** Jetons retenus pour le nom, dans l'ordre choisi. */
   charteIds = signal<string[]>([]);
+  /** Index du plan au dernier changement : sert à repérer ceux que l'on ajoute. */
+  private indexIdsPrecedents = new Set<string>();
 
   /**
    * Drapeau `modeIndexation` du plan, conservé tel quel.
@@ -140,13 +142,22 @@ export class PlanIndexationForm implements OnInit {
 
     // Retirer un index du plan doit le retirer du nom : le laisser produirait
     // un aperçu qui promet un champ que le plan ne porte plus.
+    // Un index ajouté au plan entre aussi dans le nom (demande MMED du 16/12/2026 :
+    // un seul choix) ; il reste possible de l'en retirer ou de le déplacer.
     this.form.get('indexIds')!.valueChanges.subscribe((ids: string[]) => {
       const gardes = new Set((ids ?? []).map(String));
-      this.charteIds.update(l => l.filter(id => gardes.has(id) || this.estSysteme(id)));
+      const ajoutes = [...gardes].filter(id => !this.indexIdsPrecedents.has(id));
+      this.indexIdsPrecedents = gardes;
+      this.charteIds.update(l => [
+        ...l.filter(id => gardes.has(id) || this.estSysteme(id)),
+        ...ajoutes.filter(id => !l.includes(id)),
+      ]);
     });
   }
 
   private remplir(p: PlanIndexation): void {
+    // Index déjà au plan : le chargement ne les ajoute pas au nom enregistré.
+    this.indexIdsPrecedents = new Set(p.indices.map(i => String(i.id)));
     this.form.patchValue({
       code: p.code, nomDuPlan: p.nomDuPlan,
       indexIds: p.indices.map(i => i.id), manuel: p.manuel,

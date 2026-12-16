@@ -19,6 +19,7 @@ import { NotifyService } from '../../../core/notify.service';
 import { SkeletonTable } from '../../../core/skeleton-table/skeleton-table';
 import { SelectionToggle } from '../../../core/selection-toggle/selection-toggle';
 
+import { messageErreur } from '../../../core/probleme';
 /**
  * Écran « Plan d'indexation » — CRUD, corbeille, recherche. Création / édition
  * en boîte de dialogue.
@@ -196,7 +197,7 @@ export class PlanIndexationList implements OnInit {
       if (!ok) return;
       this.service.delete(id).subscribe({
         next: () => { this.load(); this.notify.success("Plan d'indexation supprimé."); },
-        error: () => this.notify.error('Suppression impossible.'),
+        error: e => this.notify.error(messageErreur(e, 'Suppression impossible.')),
       });
     });
   }

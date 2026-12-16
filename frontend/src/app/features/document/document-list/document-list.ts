@@ -25,6 +25,7 @@ import { SelectionToggle } from '../../../core/selection-toggle/selection-toggle
 import { CycleDeVieService } from '../../cycle-de-vie/cycle-de-vie.service';
 import { teinteAvatar, encreAvatar, initialesDe, graineDepuisTexte } from '../../../core/avatar';
 
+import { messageErreur } from '../../../core/probleme';
 /**
  * Écran « Téléverser un document » (Phase 1) — dépôt de fichier, liste,
  * téléchargement et corbeille.
@@ -310,7 +311,7 @@ export class DocumentList implements OnInit {
       if (!ok) return;
       this.service.delete(id).subscribe({
         next: () => { this.load(); this.notify.success('Document supprimé.'); },
-        error: () => this.notify.error('Suppression impossible.'),
+        error: e => this.notify.error(messageErreur(e, 'Suppression impossible.')),
       });
     });
   }
