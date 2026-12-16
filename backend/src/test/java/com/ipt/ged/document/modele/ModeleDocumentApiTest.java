@@ -348,20 +348,22 @@ class ModeleDocumentApiTest {
     @Test
     @DisplayName("ANO-F-037 : sans date saisie, la date du document est le jour de Casablanca, pas celui du serveur")
     void dateParDefautDeCasablanca() throws Exception {
-        // 03/10/2026 à 23 h 30 UTC = 04/10/2026 à 0 h 30 à Casablanca (UTC+1).
+        // 03/06/2026 à 23 h 30 UTC = 04/06/2026 à 0 h 30 à Casablanca (UTC+1 à cette date).
+        // Date antérieure au passage du Maroc à GMT (20/09/2026, base des fuseaux 2026c) :
+        // après, Casablanca et UTC coïncident et le test ne distinguerait plus rien.
         ServiceModeleDocument cible = org.springframework.test.util.AopTestUtils.getTargetObject(modele);
-        cible.setHorloge(java.time.Clock.fixed(java.time.Instant.parse("2026-10-03T23:30:00Z"),
+        cible.setHorloge(java.time.Clock.fixed(java.time.Instant.parse("2026-06-03T23:30:00Z"),
                 java.time.ZoneOffset.UTC));
         try {
             jdbc.update("UPDATE type_document SET duree_conservation_mois = 12, point_depart = 'DATE_DOCUMENT',"
                     + " point_depart_index_code = NULL WHERE id = ?", type);
             UUID doc = deposer("Déposé à minuit et demie", null, null);
 
-            assertEquals("2026-10-04", json(mvc.perform(get(DOCS + "/" + doc)).andExpect(status().isOk()))
+            assertEquals("2026-06-04", json(mvc.perform(get(DOCS + "/" + doc)).andExpect(status().isOk()))
                     .get("dateDocument").asText());
-            assertEquals(LocalDate.of(2026, 10, 4), jdbc.queryForObject(
+            assertEquals(LocalDate.of(2026, 6, 4), jdbc.queryForObject(
                     "SELECT date_document FROM document WHERE id = ?", LocalDate.class, doc));
-            assertEquals(LocalDate.of(2027, 10, 4), echeance(doc), "échéance comptée depuis le jour de Casablanca");
+            assertEquals(LocalDate.of(2027, 6, 4), echeance(doc), "échéance comptée depuis le jour de Casablanca");
         } finally {
             cible.setHorloge(null);
         }

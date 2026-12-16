@@ -42,6 +42,10 @@ class EcheanceSecretAnnuaireTest {
             maintenant = maintenant.plus(d);
         }
 
+        void regler(Instant t) {
+            maintenant = t;
+        }
+
         @Override public ZoneId getZone() { return ZoneOffset.UTC; }
         @Override public Clock withZone(ZoneId zone) { return this; }
         @Override public Instant instant() { return maintenant; }
@@ -130,8 +134,11 @@ class EcheanceSecretAnnuaireTest {
     @DisplayName("Échéance déclarée (GED_LDAP_ECHEANCE_SECRET) prioritaire ; date mal formée refusée au démarrage")
     void echeanceDeclaree() throws Exception {
         poser(EcheanceSecretAnnuaire.EXPIRATION_MOT_DE_PASSE, String.valueOf(Long.MAX_VALUE));
-        // 2026-10-15 à minuit, heure du Maroc (UTC+1) : 14 j 15 h après le 30/09 à 8 h UTC.
-        assertThat(echeance(LocalDate.parse("2026-10-15")).joursRestants()).isCloseTo(14.625, within(0.001));
+        // 2026-06-15 à minuit, heure du Maroc (UTC+1 à cette date) : 14 j 15 h après le 31/05 à 8 h UTC.
+        // Date antérieure au passage du Maroc à GMT (20/09/2026, base des fuseaux 2026c) : l'heure
+        // d'écart avec UTC montre que l'échéance suit le fuseau de Casablanca.
+        horloge.regler(Instant.parse("2026-05-31T08:00:00Z"));
+        assertThat(echeance(LocalDate.parse("2026-06-15")).joursRestants()).isCloseTo(14.625, within(0.001));
         assertThat(EcheanceSecretAnnuaire.dateDeclaree("")).isNull();
         assertThatThrownBy(() -> EcheanceSecretAnnuaire.dateDeclaree("15/10/2026"))
                 .isInstanceOf(IllegalStateException.class);

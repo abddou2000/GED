@@ -1,6 +1,7 @@
 package com.ipt.ged.cycledevie;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.ipt.ged.autorisation.admin.ServiceHabilitations;
 import com.ipt.ged.document.evenement.DocumentExporte;
 import com.ipt.ged.fichier.controle.Echantillons;
 import com.ipt.ged.support.Comptes;
@@ -22,7 +23,9 @@ import org.springframework.test.web.servlet.MvcResult;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
@@ -46,6 +49,10 @@ class ExportApiTest extends BaseCycleDeVieApiTest {
     @Autowired private ApplicationEvents evenements;
     @Autowired private JeuDroits jeu;
     @Autowired private IdentitesDeTest identites;
+    @Autowired private ServiceHabilitations habilitations;
+
+    /** Habilitations posées par le test, retirées après lui (classe non transactionnelle). */
+    private final List<UUID> habilitationsPosees = new ArrayList<>();
 
     private WorkSpace racine, sous;
     private UUID typeRacine, typeSous;
@@ -63,6 +70,11 @@ class ExportApiTest extends BaseCycleDeVieApiTest {
     @AfterEach
     void retablir() {
         proprietes.getExport().setSeuilDocuments(seuilInitial);
+        // Sans ce retrait, le compte partagé SANS_ROLE garderait un rôle sur le
+        // dossier d'export : les classes suivantes (CheminsAccesApiTest) le
+        // verraient habilité et ses documents dans leurs listes.
+        habilitationsPosees.forEach(habilitations::retirer);
+        habilitationsPosees.clear();
     }
 
     /** Entrées de l'archive, nom → contenu. */
@@ -141,7 +153,7 @@ class ExportApiTest extends BaseCycleDeVieApiTest {
 
         // Export par un utilisateur standard sur le dossier : le prédicat de droits
         // réel (lot E3) écarte le document privé qu'il ne peut pas voir.
-        jeu.habiliter(Comptes.SANS_ROLE, Role.UTILISATEUR_STANDARD, racine.getId(), null);
+        habilitationsPosees.add(jeu.habiliter(Comptes.SANS_ROLE, Role.UTILISATEUR_STANDARD, racine.getId(), null).id());
         MvcResult r = mvc.perform(post("/api/v1/exports/dossiers/" + racine.getId())
                         .with(user(identites.loadUserByUsername(Comptes.SANS_ROLE))))
                 .andExpect(request().asyncNotStarted())
@@ -234,7 +246,10 @@ class ExportApiTest extends BaseCycleDeVieApiTest {
     void dossierHorsPerimetre() throws Exception {
         deposer(typeRacine, "Invisible", "i.pdf", "application/pdf", Pdfs.pdf("invisible"));
         Integer exportsAvant = jdbc.queryForObject("SELECT count(*) FROM job_export", Integer.class);
-        // Utilisateur sans aucune habilitation : le dossier n'est ni couvert ni de passage.
+        // Utilisateur habilité sur un autre espace seulement : le dossier n'est ni couvert ni de
+        // passage. (Sans aucune habilitation, le compte est refusé d'emblée : 403.)
+        WorkSpace ailleurs = espace("Ailleurs " + suffixe, null);
+        habilitationsPosees.add(jeu.habiliter(Comptes.SANS_ROLE, Role.UTILISATEUR_STANDARD, ailleurs.getId(), null).id());
         mvc.perform(post("/api/v1/exports/dossiers/" + racine.getId())
                         .with(user(identites.loadUserByUsername(Comptes.SANS_ROLE))))
                 .andExpect(status().isNotFound())

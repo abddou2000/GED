@@ -226,7 +226,14 @@ départ de la conservation et critère « date du document » de la recherche), 
 conservation et filtre « échéance dépassée », alertes d'échéance (6 h, heure de Casablanca),
 jetons « date », « heure »… de la charte de nommage, courbe des dépôts par jour du tableau
 de bord. **Le fuseau du serveur (`TZ`, `-Duser.timezone`) n'a plus d'effet sur ces dates**
-(ANO-F-037) : inutile de le régler pour la GED, un serveur en UTC convient. Les instants
+(ANO-F-037) : inutile de le régler pour la GED, un serveur en UTC convient. L'heure légale
+du Maroc vient en revanche de la **base des fuseaux de la JVM** : depuis la version 2026c de
+cette base, `Africa/Casablanca` est à UTC+0 à partir du 20/09/2026. Avec une base plus
+ancienne, la GED garde UTC+1 et ses dates et heures métier avancent d'une heure : un dépôt
+fait entre 23 h et minuit reçoit la date du lendemain, les jetons « heure » de la charte de
+nommage ont une heure d'avance, les alertes de 6 h partent à 5 h. Maintenir à
+jour le JDK et les paquets des fuseaux (`tzdata`, et `tzdata-java` sur Rocky Linux), puis
+redémarrer la GED ; contrôle : `TZ=Africa/Casablanca date` affiche `+0000`. Les instants
 (création, modification, journal d'audit) sont enregistrés en UTC (`timestamptz`) et affichés
 en heure locale par l'interface. Seules les tâches techniques planifiées sans fuseau explicite
 (scellement et vérification du journal d'audit, purge d'idempotence, contrôle d'intégrité et

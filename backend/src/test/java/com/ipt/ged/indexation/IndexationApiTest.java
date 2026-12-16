@@ -235,8 +235,11 @@ class IndexationApiTest {
     @Test
     @DisplayName("7. Regroupement des résultats par index de groupage")
     void regroupement() throws Exception {
+        // Restreinte au type du test : les documents laissés en base par les
+        // classes non transactionnelles formeraient sinon le groupe « non
+        // renseigné », trié en tête, et pourraient remplir toute la page.
         mvc.perform(post(BASE + "/recherche").contentType(APPLICATION_JSON)
-                        .content("{\"grouperPar\":\"" + idFournisseur + "\"}"))
+                        .content("{\"grouperPar\":\"" + idFournisseur + "\",\"typeDocumentId\":\"" + typeId + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", hasSize(2)))
                 .andExpect(jsonPath("$.content[*].libelle", hasItems("ACME Distribution", "Atlas Fournitures")))

@@ -260,9 +260,11 @@ class IndexationControlesApiTest {
     @Test
     @DisplayName("ANO-F-037 : les jetons « date » et « heure » de la charte sont ceux de Casablanca, pas du serveur")
     void jetonsALHeureDeCasablanca() throws Exception {
-        // 03/10/2026 à 23 h 30 UTC = 04/10/2026 à 0 h 30 à Casablanca (UTC+1).
+        // 03/06/2026 à 23 h 30 UTC = 04/06/2026 à 0 h 30 à Casablanca (UTC+1 à cette date).
+        // Date antérieure au passage du Maroc à GMT (20/09/2026, base des fuseaux 2026c) :
+        // après, Casablanca et UTC coïncident et le test ne distinguerait plus rien.
         IndexationService cible = org.springframework.test.util.AopTestUtils.getTargetObject(indexation);
-        cible.setHorloge(java.time.Clock.fixed(java.time.Instant.parse("2026-10-03T23:30:00Z"),
+        cible.setHorloge(java.time.Clock.fixed(java.time.Instant.parse("2026-06-03T23:30:00Z"),
                 java.time.ZoneOffset.UTC));
         try {
             mvc.perform(multipart(BASE + "/apercu")
@@ -270,7 +272,7 @@ class IndexationControlesApiTest {
                                     com.ipt.ged.support.Pdfs.pdf()))
                             .param("typeDocumentId", String.valueOf(typeId)))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.nomPropose", is("261004_003000_ACME_100")));
+                    .andExpect(jsonPath("$.nomPropose", is("260604_003000_ACME_100")));
         } finally {
             cible.setHorloge(null);
         }
