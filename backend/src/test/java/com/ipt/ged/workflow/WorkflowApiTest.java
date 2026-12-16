@@ -136,12 +136,15 @@ class WorkflowApiTest {
     @Test
     @DisplayName("6. La recherche filtre par nom")
     void searchFiltersByName() throws Exception {
-        create(wf("Contrat vente", step(1, "A", 1)));
-        create(wf("Facture achat", step(2, "B", 1)));
-        mvc.perform(get(BASE).param("search", "contrat"))
+        // Noms propres au test : d'autres classes laissent en base des workflows
+        // « WF contrat … » (ContratApiTest), que la recherche « contrat » compterait.
+        String s = UUID.randomUUID().toString().substring(0, 8);
+        create(wf("Contrat vente " + s, step(1, "A", 1)));
+        create(wf("Facture achat " + s, step(2, "B", 1)));
+        mvc.perform(get(BASE).param("search", "VENTE " + s))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
-                .andExpect(jsonPath("$.content[0].name").value("Contrat vente"));
+                .andExpect(jsonPath("$.content[0].name").value("Contrat vente " + s));
     }
 
     @Test

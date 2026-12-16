@@ -235,6 +235,18 @@
                     </annotationProcessorPaths>
                 </configuration>
             </plugin>
+            <!-- Ordre des classes de test fixé. Les classes non transactionnelles
+                 laissent des données en base, et chaque nouveau contexte Spring recrée
+                 le schéma (drop-first) sous les contextes déjà en cache. Avec l'ordre du
+                 système de fichiers (défaut), qui change d'un poste ou d'un run de CI à
+                 l'autre, des tests échouaient au hasard selon les classes passées avant. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <runOrder>alphabetical</runOrder>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
