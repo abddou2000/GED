@@ -243,4 +243,4 @@ Tesseract et ses modèles figurent aussi dans le SBOM CycloneDX du back-end (pro
 | @standard-schema/spec | 1.1.0 | MIT | Compatible | transitive de @angular:forms |
 | entities | 8.1.0 | BSD-2-Clause | Compatible | transitive de @angular:cdk |
 | parse5 | 8.0.1 | MIT | Compatible | transitive de @angular:cdk |
-| zod | 4.6.5 | MIT | Compatible | transitive de @angular:forms |
+| zod | 4.6.7 | MIT | Compatible | transitive de @angular:forms |
