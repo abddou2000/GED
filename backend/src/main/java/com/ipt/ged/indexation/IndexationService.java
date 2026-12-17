@@ -435,18 +435,19 @@ public class IndexationService {
             String valeur = null, source = null, motif = null, douteuse = null;
             Integer page = null;
             if (contenuLu && !reperes.isEmpty()) {
-                /* Scan : la valeur doit se lire aussi dans le texte sûr, où les
-                   chiffres lus avec une confiance trop faible sont masqués. Sinon
-                   elle dépend d'un chiffre douteux : le champ reste vide et la
+                /* Scan : la valeur doit se retrouver dans la contre-lecture de sa
+                   page (seconde reconnaissance, plus fine). Sinon l'OCR la lit
+                   différemment d'une fois à l'autre : le champ reste vide et la
                    lecture est montrée « à vérifier » (étape 3, remarques MMED du
                    16/12/2026 : mieux vaut un champ vide qu'une valeur fausse). */
                 LectureReperes.LectureVerifiee verifiee = LectureReperes.chercherVerifiee(champ.getFieldType(),
-                        reperes, contenu.pages(), contenu.pagesSures(), options, v -> motifDeRejet(champ, v, 1, 0) == null);
+                        reperes, contenu.pages(), contenu.contreLectures(), options,
+                        v -> motifDeRejet(champ, v, 1, 0) == null);
                 LectureReperes.ValeurLue lue = verifiee.lue();
                 if (verifiee.douteuse()) {
                     douteuse = lue.valeur();
                     motif = "Scan peu lisible : la valeur lue" + (contenu.pagine() ? " (p. " + lue.page() + ")" : "")
-                            + " comporte un chiffre douteux. Vérifiez-la sur le document puis saisissez-la.";
+                            + " ne se relit pas à l'identique. Vérifiez-la sur le document puis saisissez-la.";
                 } else if (lue != null) {
                     valeur = lue.valeur();
                     source = "DOCUMENT";

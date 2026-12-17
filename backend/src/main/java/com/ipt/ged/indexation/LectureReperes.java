@@ -60,26 +60,70 @@ import java.util.regex.Pattern;
  */
 public final class LectureReperes {
 
-    /** Valeur lue et page où elle a été trouvée (1 pour la première). */
     /**
-     * Lecture vérifiée sur le texte sûr d'un scan : {@code douteuse} si la valeur
-     * lue ne s'y retrouve pas, c'est-à-dire si elle dépend d'un chiffre que la
-     * reconnaissance optique a lu avec une confiance trop faible.
+     * Lecture vérifiée par la contre-lecture d'un scan : {@code douteuse} si la
+     * valeur ne se retrouve pas dans la seconde reconnaissance de sa page.
      */
     public record LectureVerifiee(ValeurLue lue, boolean douteuse) {}
 
     /**
-     * Comme {@link #chercher}, puis la même recherche dans {@code pagesSures}
-     * (chiffres douteux masqués, étape 3 des remarques MMED du 16/12/2026). Sans
-     * doute dans le document, une seule recherche.
+     * Comme {@link #chercher}, puis contrôle par la contre-lecture de la page où
+     * la valeur a été lue (étape 3 des remarques MMED du 16/12/2026). La même
+     * recherche y est refaite : même valeur (aux majuscules, accents et
+     * ponctuation près), elle est sûre ; autre valeur, elle est douteuse. Repère
+     * illisible dans la contre-lecture : la valeur doit s'y retrouver telle
+     * quelle (ses chiffres pour un nombre ou une date). Page native ou non relue
+     * ({@code null}) : aucun contrôle.
      */
     public static LectureVerifiee chercherVerifiee(IndexFieldType nature, List<String> reperes, List<String> pages,
-                                                   List<String> pagesSures, List<String> options,
-                                                   java.util.function.Predicate<String> acceptee) {
-        ValeurLue lue = chercher(nature, reperes, pages, options, acceptee);
-        if (lue == null || pagesSures == null || pagesSures.equals(pages)) return new LectureVerifiee(lue, false);
-        ValeurLue sure = chercher(nature, reperes, pagesSures, options, acceptee);
-        return new LectureVerifiee(lue, sure == null || !lue.valeur().equals(sure.valeur()));
+                                                   List<String> contreLectures, List<String> options,
+                                                   Predicate<String> acceptee) {
+        if (reperes == null) return new LectureVerifiee(null, false);
+        // Repère après repère, comme chercher : la contre-lecture est relue avec le
+        // repère qui a donné la valeur, pas avec un autre trouvé ailleurs dans la page.
+        for (String repere : reperes) {
+            List<String> ceRepere = java.util.Collections.singletonList(repere);
+            ValeurLue lue = chercher(nature, ceRepere, pages, options, acceptee);
+            if (lue == null) continue;
+            if (contreLectures == null || lue.page() > contreLectures.size()) return new LectureVerifiee(lue, false);
+            String contre = contreLectures.get(lue.page() - 1);
+            if (contre == null) return new LectureVerifiee(lue, false);
+            ValeurLue relue = chercher(nature, ceRepere, List.of(contre), options, acceptee);
+            if (relue != null) return new LectureVerifiee(lue, !replie(relue.valeur()).equals(replie(lue.valeur())));
+            return new LectureVerifiee(lue, !seRetrouve(nature, lue.valeur(), contre));
+        }
+        return new LectureVerifiee(null, false);
+    }
+
+    /**
+     * La valeur se lit-elle dans le texte ? Comparaison repliée (sans casse,
+     * accents, espaces ni ponctuation ; O et 0 confondus) ; un nombre ou une
+     * date par ses seuls chiffres, dans l'ordre où la pièce les écrit.
+     */
+    static boolean seRetrouve(IndexFieldType nature, String valeur, String texte) {
+        String chiffres = O_CHIFFRE.matcher(comparable(compatible(texte))).replaceAll("0").replaceAll("\\D", "");
+        return switch (nature) {
+            case NOMBRE -> chiffres.contains(valeur.replaceAll("\\D", ""));
+            case DATE -> {
+                String[] amj = valeur.split("-");
+                if (amj.length != 3) yield false;
+                String a = amj[0], m2 = amj[1], j2 = amj[2];
+                String m1 = String.valueOf(Integer.parseInt(m2)), j1 = String.valueOf(Integer.parseInt(j2));
+                yield List.of(j2 + m2 + a, j1 + m1 + a, j2 + m1 + a, j1 + m2 + a, a + m2 + j2, j2 + a, j1 + a)
+                        .stream().anyMatch(chiffres::contains);
+            }
+            case TEXTE -> replie(texte).contains(replie(valeur));
+            case LISTE, BOOLEEN -> true;
+        };
+    }
+
+    /** Lettre o seule collée à un chiffre (« 2 446 o47 ») : un zéro mal lu ; pas le o d'un mot (« 15 octobre »). */
+    private static final Pattern O_CHIFFRE = Pattern.compile(
+            "(?<![a-z])o(?=[\\s.,]?\\d)|(?<=\\d[\\s.,]?)o(?![a-z])");
+
+    /** Forme repliée : minuscules sans accents, lettres et chiffres seuls, « o » lu « 0 ». */
+    static String replie(String s) {
+        return comparable(compatible(s)).replaceAll("[^a-z0-9]", "").replace('o', '0');
     }
 
     public record ValeurLue(String valeur, int page) {
@@ -587,17 +631,51 @@ public final class LectureReperes {
 
     /**
      * Après un repère de numéro : un identifiant qui contient un chiffre (« 12/2025 »,
-     * « BC-2026-0418 ») ; les mots suivants qui portent une barre en font partie
+     * « BC-2026-0418 ») et dont le premier mot porte un chiffre ou une barre ; les
+     * mots suivants qui portent une barre en font partie
      * (« 07/AOO/MARCHICA MED/2026 »), un mot sans barre l'arrête (« 12/2025 du … »).
      */
     static String identifiant(String s) {
         String[] mots = s.strip().split(" ", -1);
+        // Un identifiant commence au repère : « N° de facture » lu « N°defacture FT-917/2026 »
+        // ne donne pas « defacture FT-917/2026 ».
+        if (mots[0].chars().noneMatch(c -> Character.isDigit(c) || c == '/')) return null;
         StringBuilder id = new StringBuilder(mots[0]);
         for (int i = 1; i < mots.length && !mots[i].isEmpty() && mots[i].contains("/"); i++) {
             id.append(' ').append(mots[i]);
         }
         String r = PONCTUATION_FINALE.matcher(id.toString()).replaceFirst("");
-        return r.chars().anyMatch(Character::isDigit) ? r : null;
+        return r.chars().anyMatch(Character::isDigit) ? zerosEtO(r) : null;
+    }
+
+    /** Segment d'identifiant : lettres et chiffres entre deux séparateurs (« / », « - », espace…). */
+    private static final Pattern SEGMENT = Pattern.compile("[\\p{L}\\p{N}]+");
+
+    /**
+     * Lettre O et chiffre 0 que l'OCR d'un scan confond dans un identifiant
+     * (remarque MMED du 16/12/2026 : erreurs sur les valeurs à « / ») : un
+     * segment en majuscules dont les seuls chiffres sont des 0 est un mot
+     * (« AO0 », « A00 » : « AOO », appel d'offres ouvert) ; un segment de
+     * chiffres dont les seules lettres sont des O est un nombre (« 2O26 » :
+     * « 2026 »). Les autres segments restent tels quels (« CT », « 059 », « B2 »).
+     */
+    static String zerosEtO(String id) {
+        Matcher m = SEGMENT.matcher(id);
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            String seg = m.group();
+            String lettres = seg.replaceAll("\\P{L}", ""), chiffres = seg.replaceAll("\\P{N}", "");
+            if (!lettres.isEmpty() && !chiffres.isEmpty()) {
+                if (chiffres.matches("0+") && lettres.equals(lettres.toUpperCase(java.util.Locale.ROOT))) {
+                    seg = seg.replace('0', 'O');
+                } else if (lettres.matches("[Oo]+")) {
+                    seg = seg.replaceAll("[Oo]", "0");
+                }
+            }
+            m.appendReplacement(sb, Matcher.quoteReplacement(seg));
+        }
+        m.appendTail(sb);
+        return sb.toString();
     }
 
     /**
@@ -608,9 +686,29 @@ public final class LectureReperes {
     static String texte(String s) {
         String t = GRAND_BLANC.split(s, 2)[0].strip();
         if (!t.isEmpty() && ".,;)".indexOf(t.charAt(0)) >= 0) return null;
+        Matcher clause = CLAUSE.matcher(comparable(t));
+        if (clause.find() && clause.start() > 0) t = t.substring(0, clause.start());
+        t = DEBRIS_FINAL.matcher(t).replaceFirst("");
         t = PONCTUATION_FINALE.matcher(GUILLEMETS_EN_TETE.matcher(t).replaceFirst("")).replaceFirst("");
         return t.isEmpty() ? null : borne(t);
     }
+
+    /**
+     * Clause qui suit le nom d'une partie dans un contrat : « ORIENTAL GÉNIE CIVIL
+     * SA, représentée par son gérant », « …, sise à Nador », « …, au capital de… »,
+     * « …, inscrite au registre du commerce ».
+     * Le texte lu s'arrête à la virgule (recherche sur le texte comparable).
+     */
+    private static final Pattern CLAUSE = Pattern.compile(
+            ",\\s*(?:represente(?:e|s|es)?\\s+par|agissant\\s|sise?s?\\s+(?:a|au)\\s|dont\\s+le\\s+siege"
+            + "|ayant\\s+son\\s+siege|au\\s+capital|immatricule|inscrite?s?\\s+au|domicilie)");
+    /**
+     * Débris de numérisation en fin de ligne : ponctuation isolée suivie d'une ou
+     * deux marques (« CT-26-059 ; ê », « … . Ë »). Deux majuscules ou chiffres
+     * ASCII restent (« … ; B2 » est peut-être une valeur).
+     */
+    private static final Pattern DEBRIS_FINAL = Pattern.compile(
+            "(?:\\s+[;:,.·•*]+)+(?:\\s+(?![A-Z0-9]{1,2}\\s*$)\\S{1,2})?\\s*$");
 
     /** Coupe au dernier mot entier avant {@link #TEXTE_MAX} caractères. */
     private static String borne(String t) {

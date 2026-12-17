@@ -127,14 +127,16 @@ public class ExtracteurDocumentOcr {
      * @param nbPagesDocument  pages du document ;
      * @param pagine           faux pour un format sans pages (texte, bureautique) : un seul bloc ;
      * @param tronque          le document compte d'autres pages, non lues (plafond ou échéance) ;
-     * @param pagesSures       même texte, chiffres lus avec une confiance trop faible masqués
-     *                         ({@link PageReconnue}) ; identique à {@code pages} hors reconnaissance optique.
+     * @param contreLectures   pour chaque page, sa contre-lecture : la même page reconnue une
+     *                         seconde fois, à une autre résolution ; {@code null} pour une page
+     *                         native (couche texte) ou non relue (échéance). Liste {@code null} :
+     *                         aucune contre-lecture demandée.
      */
     public record PagesLues(List<String> pages, int nbPagesDocument, boolean pagine,
-                            TexteDocument.Provenance provenance, boolean tronque, List<String> pagesSures) {
+                            TexteDocument.Provenance provenance, boolean tronque, List<String> contreLectures) {
         public PagesLues(List<String> pages, int nbPagesDocument, boolean pagine,
                          TexteDocument.Provenance provenance, boolean tronque) {
-            this(pages, nbPagesDocument, pagine, provenance, tronque, pages);
+            this(pages, nbPagesDocument, pagine, provenance, tronque, null);
         }
     }
 
@@ -151,22 +153,24 @@ public class ExtracteurDocumentOcr {
      */
     public PagesLues premieresPages(InputStream contenu, String typeMime, String langue, int maxPages,
                                     Instant echeance) throws EchecOcrException {
-        return premieresPages(contenu, typeMime, langue, maxPages, echeance, 0);
+        return premieresPages(contenu, typeMime, langue, maxPages, echeance, false);
     }
 
     /**
-     * Idem, en masquant dans {@link PagesLues#pagesSures()} les mots à chiffres
-     * que la reconnaissance optique a lus avec une confiance inférieure à
-     * {@code seuilChiffres} (étape 3 des remarques MMED du 16/12/2026).
+     * Idem ; avec {@code contreLecture}, chaque page scannée est reconnue une
+     * seconde fois, rendue une fois et demie plus fine (300 points par pouce pour
+     * 200) : {@link PagesLues#contreLectures()} (étape 3 des remarques MMED du
+     * 16/12/2026). Un chiffre que l'OCR lit mal change d'une lecture à l'autre ;
+     * un chiffre net se lit deux fois pareil.
      */
     public PagesLues premieresPages(InputStream contenu, String typeMime, String langue, int maxPages,
-                                    Instant echeance, int seuilChiffres) throws EchecOcrException {
+                                    Instant echeance, boolean contreLecture) throws EchecOcrException {
         String type = typeMime == null ? "" : typeMime.toLowerCase(Locale.ROOT);
         int plafond = Math.max(1, maxPages);
         try {
-            if (PDF.equals(type)) return pdfPremieresPages(contenu, langue, plafond, echeance, seuilChiffres);
+            if (PDF.equals(type)) return pdfPremieresPages(contenu, langue, plafond, echeance, contreLecture);
             if (IMAGES.contains(type)) {
-                return imagesPremieresPages(contenu.readAllBytes(), langue, plafond, echeance, seuilChiffres);
+                return imagesPremieresPages(contenu.readAllBytes(), langue, plafond, echeance, contreLecture);
             }
         } catch (EchecOcrException e) {
             throw e;
@@ -179,8 +183,13 @@ public class ExtracteurDocumentOcr {
         return new PagesLues(List.of(t.texte()), t.nbPages(), false, t.provenance(), false);
     }
 
+    /** Résolution de la contre-lecture : une fois et demie celle de la lecture. */
+    private int dpiContreLecture() {
+        return dpi * 3 / 2;
+    }
+
     private PagesLues pdfPremieresPages(InputStream contenu, String langue, int plafond, Instant echeance,
-                                        int seuil) throws Exception {
+                                        boolean contreLecture) throws Exception {
         PDDocument doc;
         try {
             doc = Loader.loadPDF(new RandomAccessReadBuffer(contenu), "", null, null,
@@ -193,17 +202,17 @@ public class ExtracteurDocumentOcr {
         try (doc) {
             int total = doc.getNumberOfPages();
             int aLire = Math.min(total, plafond);
-            PDFTextStripper stripper = new PDFTextStripper();
+            PDFTextStripper stripper = new TexteSansGlyphesMuets();
             stripper.setSortByPosition(true);
             PDFRenderer rendu = new PDFRenderer(doc);
-            List<String> pages = new ArrayList<>(), sures = new ArrayList<>();
+            List<String> pages = new ArrayList<>(), contre = new ArrayList<>();
             int natives = 0, ocr = 0;
             boolean interrompu = false;
             for (int i = 0; i < aLire; i++) {
                 stripper.setStartPage(i + 1);
                 stripper.setEndPage(i + 1);
                 String page = stripper.getText(doc);
-                String sure = page;
+                String relue = null;
                 if (page != null && caracteresUtiles(page) >= seuilCaracteresParPage) {
                     natives++;
                 } else {
@@ -211,29 +220,29 @@ public class ExtracteurDocumentOcr {
                     if (reste.isNegative() || reste.isZero()) { interrompu = true; break; }
                     try {
                         BufferedImage image = rendu.renderImageWithDPI(i, dpi, ImageType.GRAY);
-                        PageReconnue lue = moteur.reconnaitreAvecConfiance(png(image), langue,
-                                plusCourt(reste, delaiParPage), seuil);
-                        page = lue.texte();
-                        sure = lue.texteSur();
+                        page = moteur.reconnaitre(png(image), langue, plusCourt(reste, delaiParPage));
                     } catch (EchecOcrException e) {
                         if (pages.isEmpty()) throw e;
                         interrompu = true;
                         break;
                     }
                     ocr++;
+                    int index = i;
+                    if (contreLecture) relue = contreLecture(() -> png(rendu.renderImageWithDPI(
+                            index, dpiContreLecture(), ImageType.GRAY)), langue, echeance);
                 }
                 pages.add(nettoyer(new StringBuilder(page == null ? "" : page)));
-                sures.add(nettoyer(new StringBuilder(sure == null ? "" : sure)));
+                contre.add(relue);
             }
             TexteDocument.Provenance p = ocr == 0 ? TexteDocument.Provenance.COUCHE_TEXTE
                     : natives == 0 ? TexteDocument.Provenance.OCR : TexteDocument.Provenance.MIXTE;
-            return new PagesLues(pages, total, true, p, interrompu || total > aLire, sures);
+            return new PagesLues(pages, total, true, p, interrompu || total > aLire, contreLecture ? contre : null);
         }
     }
 
-    private PagesLues imagesPremieresPages(byte[] octets, String langue, int plafond, Instant echeance, int seuil)
-            throws EchecOcrException, IOException {
-        List<String> pages = new ArrayList<>(), sures = new ArrayList<>();
+    private PagesLues imagesPremieresPages(byte[] octets, String langue, int plafond, Instant echeance,
+                                           boolean contreLecture) throws EchecOcrException, IOException {
+        List<String> pages = new ArrayList<>(), contre = new ArrayList<>();
         try (ImageInputStream iis = ImageIO.createImageInputStream(new ByteArrayInputStream(octets))) {
             Iterator<ImageReader> lecteurs = iis != null ? ImageIO.getImageReaders(iis) : null;
             int total = 1;
@@ -246,27 +255,126 @@ public class ExtracteurDocumentOcr {
                 if (lecteur == null || total == 1) {
                     // Image simple, ou format que Java ne découpe pas : le moteur la lit d'un bloc.
                     Duration reste = plusCourt(Duration.between(Instant.now(), echeance), delaiParPage);
-                    ajouter(pages, sures, moteur.reconnaitreAvecConfiance(octets, langue, reste, seuil));
-                    return new PagesLues(pages, 1, true, TexteDocument.Provenance.OCR, false, sures);
+                    pages.add(nettoyer(new StringBuilder(texte(moteur.reconnaitre(octets, langue, reste)))));
+                    contre.add(contreLecture && lecteur != null
+                            ? contreLecture(() -> png(agrandie(lecteur.read(0))), langue, echeance) : null);
+                    return new PagesLues(pages, 1, true, TexteDocument.Provenance.OCR, false,
+                            contreLecture ? contre : null);
                 }
                 int aLire = Math.min(total, plafond);
                 boolean interrompu = false;
                 for (int i = 0; i < aLire; i++) {
                     Duration reste = Duration.between(Instant.now(), echeance);
                     if (reste.isNegative() || reste.isZero()) { interrompu = true; break; }
+                    BufferedImage image = lecteur.read(i);
                     try {
-                        ajouter(pages, sures, moteur.reconnaitreAvecConfiance(png(lecteur.read(i)), langue,
-                                plusCourt(reste, delaiParPage), seuil));
+                        pages.add(nettoyer(new StringBuilder(texte(moteur.reconnaitre(png(image), langue,
+                                plusCourt(reste, delaiParPage))))));
                     } catch (EchecOcrException e) {
                         if (pages.isEmpty()) throw e;
                         interrompu = true;
                         break;
                     }
+                    contre.add(contreLecture ? contreLecture(() -> png(agrandie(image)), langue, echeance) : null);
                 }
-                return new PagesLues(pages, total, true, TexteDocument.Provenance.OCR, interrompu || total > aLire, sures);
+                return new PagesLues(pages, total, true, TexteDocument.Provenance.OCR, interrompu || total > aLire,
+                        contreLecture ? contre : null);
             } finally {
                 if (lecteur != null) lecteur.dispose();
             }
+        }
+    }
+
+    /** Image à reconnaître, préparée à la demande (rendu d'une page, agrandissement). */
+    @FunctionalInterface
+    private interface ImageAReconnaitre {
+        byte[] octets() throws IOException;
+    }
+
+    /**
+     * Seconde reconnaissance d'une page, dans le temps qui reste ; {@code null}
+     * si l'échéance est passée ou si elle échoue : la page n'est alors pas
+     * contre-lue, ses valeurs sont proposées comme avant.
+     */
+    private String contreLecture(ImageAReconnaitre image, String langue, Instant echeance) {
+        Duration reste = Duration.between(Instant.now(), echeance);
+        if (reste.isNegative() || reste.isZero()) return null;
+        try {
+            return nettoyer(new StringBuilder(texte(moteur.reconnaitre(image.octets(), langue,
+                    plusCourt(reste, delaiParPage)))));
+        } catch (EchecOcrException | IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Image agrandie une fois et demie (contre-lecture d'une image déposée telle quelle). */
+    private static BufferedImage agrandie(BufferedImage source) {
+        int l = Math.max(1, source.getWidth() * 3 / 2), h = Math.max(1, source.getHeight() * 3 / 2);
+        BufferedImage grande = new BufferedImage(l, h, BufferedImage.TYPE_BYTE_GRAY);
+        java.awt.Graphics2D g = grande.createGraphics();
+        try {
+            g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
+                    java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            g.drawImage(source, 0, 0, l, h, null);
+        } finally {
+            g.dispose();
+        }
+        return grande;
+    }
+
+    /**
+     * Couche texte d'un PDF où un accent posé à part ne coupe plus le mot. Le
+     * moteur d'impression d'un navigateur écrit souvent « É » comme « E » suivi
+     * d'un accent combinant de largeur nulle : la lecture du PDF mesurait l'écart
+     * depuis l'accent et y voyait un blanc (« MATÉ RIEL » pour « MATÉRIEL »).
+     * Après un mot qui finit par un tel accent, le blanc n'est écrit que si le
+     * mot suivant ne commence pas là où finit la lettre accentuée.
+     */
+    static final class TexteSansGlyphesMuets extends PDFTextStripper {
+        /** Fin de la lettre qui porte l'accent final du dernier mot écrit ; NaN sinon. */
+        private float finLettreAccentuee = Float.NaN;
+        private boolean blancEnAttente;
+
+        @Override
+        protected void writeString(String texte, List<org.apache.pdfbox.text.TextPosition> positions)
+                throws IOException {
+            if (blancEnAttente) {
+                blancEnAttente = false;
+                if (positions.isEmpty()
+                        || Math.abs(positions.get(0).getXDirAdj() - finLettreAccentuee) > ECART_COLLE) {
+                    super.writeWordSeparator();
+                }
+            }
+            super.writeString(texte, positions);
+            int n = positions.size();
+            finLettreAccentuee = n >= 2 && accentMuet(positions.get(n - 1))
+                    ? positions.get(n - 2).getXDirAdj() + positions.get(n - 2).getWidthDirAdj() : Float.NaN;
+        }
+
+        @Override
+        protected void writeWordSeparator() throws IOException {
+            if (Float.isNaN(finLettreAccentuee)) {
+                super.writeWordSeparator();
+            } else {
+                blancEnAttente = true;
+            }
+        }
+
+        @Override
+        protected void writeLineSeparator() throws IOException {
+            blancEnAttente = false;
+            finLettreAccentuee = Float.NaN;
+            super.writeLineSeparator();
+        }
+
+        /** Écart (en points) sous lequel deux glyphes se touchent. */
+        private static final float ECART_COLLE = 0.5f;
+
+        /** Glyphe de largeur nulle sans texte ou fait d'accents combinants. */
+        private static boolean accentMuet(org.apache.pdfbox.text.TextPosition p) {
+            String u = p.getUnicode();
+            return p.getWidthDirAdj() < 0.01f && (u == null || u.isEmpty()
+                    || u.codePoints().allMatch(c -> Character.getType(c) == Character.NON_SPACING_MARK));
         }
     }
 
@@ -280,10 +388,6 @@ public class ExtracteurDocumentOcr {
         return s == null ? "" : s;
     }
 
-    private static void ajouter(List<String> pages, List<String> sures, PageReconnue lue) {
-        pages.add(nettoyer(new StringBuilder(texte(lue == null ? null : lue.texte()))));
-        sures.add(nettoyer(new StringBuilder(texte(lue == null ? null : lue.texteSur()))));
-    }
 
     /* ---------- PDF ---------- */
 
@@ -299,7 +403,7 @@ public class ExtracteurDocumentOcr {
         }
         try (doc) {
             int total = doc.getNumberOfPages();
-            PDFTextStripper stripper = new PDFTextStripper();
+            PDFTextStripper stripper = new TexteSansGlyphesMuets();
             stripper.setSortByPosition(true);
             PDFRenderer rendu = new PDFRenderer(doc);
             StringBuilder texte = new StringBuilder();

@@ -346,25 +346,75 @@ class LectureReperesTest {
         assertEquals("2", LectureReperes.nombre("2 Octobre 2026"), "ni le O d'un mot");
     }
     @Test
-    @DisplayName("Scan : une valeur qui dépend d'un chiffre douteux n'est pas proposée ; les autres le sont")
+    @DisplayName("Contre-lecture d'un scan : une valeur lue deux fois pareil est proposée, sinon elle est douteuse")
     void lectureVerifiee() {
-        String page = "Marché n° : 08/2026\nDate du décompte : 15/12/2026\nMontant du décompte TTC : 967 654,32 DH";
-        String sure = "Marché n° : 08/2026\nDate du décompte : \uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD"
-                + "\nMontant du décompte TTC : \uFFFD\uFFFD\uFFFD 654,32 DH";
+        String page = "Marché n° : 08/2026\nDate du décompte : 19/12/2076\nMontant du décompte TTC : 967 684,22 DH"
+                + "\nObjet : Entretien des espaces verts";
+        String contre = "Marché n° - 08/2O26\nDate du Gécompte : 15/12/2026\nMontant du décompte TTC : 987 654,32 DH"
+                + "\nObjet : Entretien des espaces verts";
         LectureReperes.LectureVerifiee montant = LectureReperes.chercherVerifiee(IndexFieldType.NOMBRE,
-                List.of("Montant du décompte TTC"), List.of(page), List.of(sure), null, x -> true);
-        assertEquals("967654.32", montant.lue().valeur());
-        assertTrue(montant.douteuse(), "le 967 est douteux : la valeur n'est pas proposée");
-        LectureReperes.LectureVerifiee date = LectureReperes.chercherVerifiee(IndexFieldType.DATE,
-                List.of("Date du décompte"), List.of(page), List.of(sure), null, x -> true);
-        assertTrue(date.douteuse());
+                List.of("Montant du décompte TTC"), List.of(page), List.of(contre), null, x -> true);
+        assertEquals("967684.22", montant.lue().valeur());
+        assertTrue(montant.douteuse(), "relu 987 654,32 : les deux lectures divergent");
+        assertTrue(LectureReperes.chercherVerifiee(IndexFieldType.DATE, List.of("Date du décompte"), List.of(page),
+                List.of(contre), null, x -> true).douteuse(), "repère illisible à la relecture, 2076 introuvable");
         LectureReperes.LectureVerifiee marche = LectureReperes.chercherVerifiee(IndexFieldType.TEXTE,
-                List.of("Marché n°"), List.of(page), List.of(sure), null, x -> true);
+                List.of("Marché n°"), List.of(page), List.of(contre), null, x -> true);
         assertEquals("08/2026", marche.lue().valeur());
-        assertFalse(marche.douteuse(), "lu avec confiance : proposé");
+        assertFalse(marche.douteuse(), "même numéro aux deux lectures (O lu pour 0 remis d'aplomb)");
+        assertFalse(LectureReperes.chercherVerifiee(IndexFieldType.TEXTE, List.of("Objet"), List.of(page),
+                List.of(contre), null, x -> true).douteuse());
         assertFalse(LectureReperes.chercherVerifiee(IndexFieldType.NOMBRE, List.of("Montant du décompte TTC"),
-                List.of(page), List.of(page), null, x -> true).douteuse(), "PDF ou scan net : aucun doute");
+                List.of(page), java.util.Arrays.asList((String) null), null, x -> true).douteuse(),
+                "page native (sans contre-lecture) : aucun contrôle");
+        assertFalse(LectureReperes.chercherVerifiee(IndexFieldType.NOMBRE, List.of("Montant du décompte TTC"),
+                List.of(page), null, null, x -> true).douteuse());
         assertNull(LectureReperes.chercherVerifiee(IndexFieldType.NOMBRE, List.of("Total général"),
-                List.of(page), List.of(sure), null, x -> true).lue(), "repère absent : rien");
+                List.of(page), List.of(contre), null, x -> true).lue(), "repère absent : rien");
+        // La contre-lecture est relue avec le repère qui a donné la valeur : « Facture n° »,
+        // lu sur deux lignes dans la contre-lecture seulement, n'y est pas pris.
+        LectureReperes.LectureVerifiee facture = LectureReperes.chercherVerifiee(IndexFieldType.TEXTE,
+                List.of("Facture n°", "N° de facture"), List.of("FACTURE\n.N°defacture FT-917/2026"),
+                List.of("FACTURE\nN°defacture FT-917/2026"), null, x -> true);
+        assertEquals("FT-917/2026", facture.lue().valeur());
+        assertFalse(facture.douteuse());
+    }
+
+    @Test
+    @DisplayName("Valeur retrouvée dans une contre-lecture au repère illisible : par ses chiffres, dans l'ordre")
+    void seRetrouve() {
+        String relu = "Montant du dé compte : 1 238 O68,00 DH\nFait à Nador le 15 octobre 2026\nRéf. 23/AO0/AAD/26";
+        assertTrue(LectureReperes.seRetrouve(IndexFieldType.NOMBRE, "1238068", relu));
+        assertFalse(LectureReperes.seRetrouve(IndexFieldType.NOMBRE, "1238088", relu));
+        assertTrue(LectureReperes.seRetrouve(IndexFieldType.DATE, "2026-10-15", relu), "mois en lettres");
+        assertFalse(LectureReperes.seRetrouve(IndexFieldType.DATE, "2076-10-15", relu));
+        assertTrue(LectureReperes.seRetrouve(IndexFieldType.TEXTE, "23/AOO/AAD/26", relu), "O et 0 confondus");
+    }
+
+    @Test
+    @DisplayName("Identifiant d'un scan : O et 0 remis d'aplomb dans les segments (« 23/AO0/AAD/26 »)")
+    void zerosEtO() {
+        assertEquals("23/AOO/AAD/26", LectureReperes.identifiant("23/AO0/AAD/26 du 12 mars"));
+        assertEquals("08/AOO/MARCHICA MED/2014", LectureReperes.identifiant("08/A00/MARCHICA MED/2014"));
+        assertEquals("11/AOO/AAD/2026", LectureReperes.identifiant("11/AOO/AAD/2O26"));
+        assertEquals("CT-26-059", LectureReperes.identifiant("CT-26-059"));
+        assertEquals("BC-2026-0418", LectureReperes.identifiant("BC-2026-0418"));
+        assertEquals("B2/2026", LectureReperes.identifiant("B2/2026"), "segment mixte sans O ni 0 seuls : intact");
+        assertEquals("12/2025", LectureReperes.identifiant("12/2025"));
+        assertNull(LectureReperes.identifiant("defacture FT-917/2026"), "un identifiant commence au repère");
+    }
+
+    @Test
+    @DisplayName("Texte libre : clause après le nom d'une partie et débris de numérisation retirés")
+    void clauseEtDebris() {
+        assertEquals("ORIENTAL GÉNIE CIVIL SA", LectureReperes.texte("ORIENTAL GÉNIE CIVIL SA, représentée par son gérant."));
+        assertEquals("LAGUNE INGÉNIERIE SARL", LectureReperes.texte("LAGUNE INGÉNIERIE SARL, sise à Nador"));
+        assertEquals("MED PAYSAGES SARL", LectureReperes.texte("MED PAYSAGES SARL, au capital de 100 000 DH"));
+        assertEquals("CABINET CONSEIL DÉMO", LectureReperes.texte("CABINET CONSEIL DÉMO, inscrite au registre du commerce"));
+        assertEquals("CT-26-059", LectureReperes.texte("CT-26-059 ; ê"));
+        assertEquals("CT-26-059", LectureReperes.texte("CT-26-059 . Ë"));
+        assertEquals("Lot 2 ; B2", LectureReperes.texte("Lot 2 ; B2"), "deux majuscules ou chiffres : peut-être une valeur");
+        assertEquals("Travaux de voirie, d'assainissement et d'éclairage",
+                LectureReperes.texte("Travaux de voirie, d'assainissement et d'éclairage"), "virgule ordinaire : gardée");
     }
 }

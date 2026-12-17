@@ -245,9 +245,10 @@ ged:
       delai-max: 25s                   # au-delà, seules les pages déjà lues servent
       simultanees: 2                   # lectures en même temps sur cette instance (un cœur chacune pendant l'OCR)
       attente-place: 5s                # sans place libre après ce délai, le nom du fichier sert seul
-      # Scan : un chiffre lu avec une confiance < seuil ne remplit pas de champ ; la lecture
-      # douteuse est montrée « à vérifier » (étape 3, remarques MMED du 16/12/2026). 0 : aucun contrôle.
-      seuil-confiance-chiffres: ${GED_INDEXATION_LECTURE_SEUIL_CONFIANCE:90}
+      # Scan : chaque page est relue une seconde fois, plus finement ; une valeur qui ne se
+      # retrouve pas dans les deux lectures est montrée « à vérifier » (étape 3, remarques MMED
+      # du 16/12/2026). false : une seule lecture.
+      contre-lecture: ${GED_INDEXATION_LECTURE_CONTRE_LECTURE:true}
 
   cycledevie:
     travailleur:

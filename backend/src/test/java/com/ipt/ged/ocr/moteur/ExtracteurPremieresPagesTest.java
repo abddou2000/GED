@@ -64,26 +64,53 @@ class ExtracteurPremieresPagesTest {
     }
 
     @Test
-    @DisplayName("Page scannée lue avec un doute : texte sûr transmis, la page native reste identique")
-    void pageScanneeDouteuse() throws Exception {
-        OcrEngine douteux = new OcrEngine() {
-            @Override public String nom() { return "douteux"; }
+    @DisplayName("Contre-lecture : la page scannée est reconnue une seconde fois, plus finement ; la page native non")
+    void contreLecture() throws Exception {
+        java.util.List<Integer> largeurs = new java.util.ArrayList<>();
+        OcrEngine deuxLectures = new OcrEngine() {
+            @Override public String nom() { return "deux lectures"; }
             @Override public boolean disponible() { return true; }
             @Override public java.util.Set<String> languesInstallees() { return java.util.Set.of("fra"); }
-            @Override public String reconnaitre(byte[] image, String langue, Duration delai) { return "Montant : 967 654,32"; }
-            @Override public PageReconnue reconnaitreAvecConfiance(byte[] image, String langue, Duration delai, int seuil) {
-                return new PageReconnue("Montant : 967 654,32", seuil > 0 ? "Montant : \uFFFD\uFFFD\uFFFD 654,32" : "Montant : 967 654,32");
+            @Override public String reconnaitre(byte[] image, String langue, Duration delai) throws EchecOcrException {
+                try {
+                    largeurs.add(javax.imageio.ImageIO.read(new ByteArrayInputStream(image)).getWidth());
+                } catch (java.io.IOException e) {
+                    throw new IllegalStateException(e);
+                }
+                return largeurs.size() == 1 ? "Montant : 967 654,32" : "Montant : 987 654,32";
             }
         };
-        ExtracteurDocumentOcr ex = new ExtracteurDocumentOcr(douteux, new ExtracteurBureautique(), 72, 25, Duration.ofSeconds(60));
+        ExtracteurDocumentOcr ex = new ExtracteurDocumentOcr(deuxLectures, new ExtracteurBureautique(), 72, 25,
+                Duration.ofSeconds(60));
         byte[] pdf = Scans.pdf(List.of(blanc(), NATIVE + "2"));
         ExtracteurDocumentOcr.PagesLues l = ex.premieresPages(new ByteArrayInputStream(pdf), FormatsReconnus.PDF, "fra", 3,
-                plusTard(), 90);
+                plusTard(), true);
         assertEquals(List.of("Montant : 967 654,32", NATIVE + "2"), l.pages());
-        assertEquals(List.of("Montant : \uFFFD\uFFFD\uFFFD 654,32", NATIVE + "2"), l.pagesSures());
-        ExtracteurDocumentOcr.PagesLues sansSeuil = ex.premieresPages(new ByteArrayInputStream(pdf), FormatsReconnus.PDF,
+        assertEquals(java.util.Arrays.asList("Montant : 987 654,32", null), l.contreLectures(),
+                "page scannée relue, page native sans contre-lecture");
+        assertEquals(2, largeurs.size());
+        assertEquals(largeurs.get(0) * 3 / 2, largeurs.get(1), 2, "contre-lecture une fois et demie plus fine");
+
+        largeurs.clear();
+        ExtracteurDocumentOcr.PagesLues simple = ex.premieresPages(new ByteArrayInputStream(pdf), FormatsReconnus.PDF,
                 "fra", 3, plusTard());
-        assertEquals(sansSeuil.pages(), sansSeuil.pagesSures(), "sans seuil : rien n'est masqué");
+        assertNull(simple.contreLectures(), "sans contre-lecture demandée : une seule reconnaissance");
+        assertEquals(1, largeurs.size());
+    }
+
+    @Test
+    @DisplayName("PDF imprimé depuis un navigateur : un glyphe muet après « É » ne coupe plus le mot (« MATÉ RIEL »)")
+    void glypheMuet() throws Exception {
+        byte[] pdf;
+        try (var in = getClass().getResourceAsStream("/ocr/glyphe-muet.pdf")) {
+            pdf = in.readAllBytes();
+        }
+        String page = lire(pdf, FormatsReconnus.PDF, 1, plusTard()).pages().get(0);
+        assertTrue(page.contains("ACQUISITION DE MATÉRIEL INFORMATIQUE"), page);
+        assertTrue(page.contains("SOCIÉTÉ DÉMO GÉNIE CIVIL"), page);
+        String complet = extracteur.extraire(new ByteArrayInputStream(pdf), FormatsReconnus.PDF, "fra",
+                ExtracteurDocumentOcr.SuiviPages.AUCUN).texte();
+        assertTrue(complet.contains("MATÉRIEL"), "recherche plein texte : même lecture");
     }
 
     @Test

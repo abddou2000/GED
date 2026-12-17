@@ -32,10 +32,11 @@ public class ProprietesLectureContenu {
     /** Attente d'une place libre ; sans place, la lecture est sautée (le nom du fichier sert). */
     private Duration attentePlace = Duration.ofSeconds(5);
     /**
-     * Confiance minimale (0 à 100) d'un mot à chiffres lu par reconnaissance
-     * optique pour qu'une valeur qui en dépend soit proposée. En dessous, le champ
-     * reste vide et la lecture douteuse est montrée « à vérifier » (étape 3 des
-     * remarques MMED du 16/12/2026). 0 : aucun contrôle.
+     * Contre-lecture des scans : chaque page scannée est reconnue une seconde
+     * fois, plus finement ; une valeur qui ne se retrouve pas dans les deux
+     * lectures n'est pas proposée, elle est montrée « à vérifier » (étape 3 des
+     * remarques MMED du 16/12/2026). Coût : une reconnaissance de plus par page
+     * scannée lue au dépôt.
      */
-    private int seuilConfianceChiffres = 90;
+    private boolean contreLecture = true;
 }

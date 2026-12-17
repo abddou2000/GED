@@ -43,8 +43,9 @@ export interface Proposition {
   /** Page du document où la valeur a été lue (source DOCUMENT) ; absente sinon. */
   page?: number | null;
   /**
-   * Valeur lue dans un scan avec un chiffre douteux (étape 3, remarques MMED du
-   * 16/12/2026) : non proposée, montrée « à vérifier » ; absente sinon.
+   * Valeur lue dans un scan qui ne se relit pas à l'identique (contre-lecture,
+   * étape 3 des remarques MMED du 16/12/2026) : non proposée, montrée « à vérifier » ;
+   * absente sinon.
    */
   valeurDouteuse?: string | null;
 }

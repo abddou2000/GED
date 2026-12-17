@@ -49,8 +49,9 @@ public record AnalyseResponse(
             /** Page du document où la valeur a été lue (source DOCUMENT, demande 2) ; null sinon. */
             Integer page,
             /**
-             * Valeur lue dans un scan avec un chiffre douteux : elle n'est PAS proposée
-             * (le champ reste vide), elle est montrée « à vérifier » ; null sinon.
+             * Valeur lue dans un scan qui ne se retrouve pas dans la contre-lecture de
+             * sa page : elle n'est PAS proposée (le champ reste vide), elle est montrée
+             * « à vérifier » ; null sinon.
              */
             String valeurDouteuse
     ) {}

@@ -46,21 +46,17 @@ public class LectureContenuDepot {
 
     /**
      * Contenu lu ; {@code pages} vide si rien n'a pu être lu ({@code detail} dit pourquoi).
-     * {@code pagesSures} : même texte, chiffres douteux de la reconnaissance optique masqués.
+     * {@code contreLectures} : seconde reconnaissance de chaque page scannée ({@code null}
+     * pour une page native), ou {@code null} sans contre-lecture.
      */
     public record ContenuLu(List<String> pages, boolean pagine, String provenance, String detail,
-                            List<String> pagesSures) {
+                            List<String> contreLectures) {
         public ContenuLu(List<String> pages, boolean pagine, String provenance, String detail) {
-            this(pages, pagine, provenance, detail, pages);
+            this(pages, pagine, provenance, detail, null);
         }
 
         public boolean exploitable() {
             return pages != null && pages.stream().anyMatch(p -> p != null && !p.isBlank());
-        }
-
-        /** Des chiffres ont été lus avec un doute : une valeur qui en dépend n'est pas proposée. */
-        public boolean douteux() {
-            return pagesSures != null && !pagesSures.equals(pages);
         }
 
         static ContenuLu aucun(String detail) {
@@ -123,11 +119,11 @@ public class LectureContenuDepot {
         try (InputStream contenu = fichier.getInputStream()) {
             ExtracteurDocumentOcr.PagesLues lues = extracteur.premieresPages(contenu, typeMime,
                     langues.pour(type.getCode()), pagesMax(), Instant.now().plus(proprietes.getDelaiMax()),
-                    proprietes.getSeuilConfianceChiffres());
+                    proprietes.isContreLecture());
             String detail = lues.tronque() && lues.pagine()
                     ? "Lecture limitée aux " + lues.pages().size() + " premières pages sur " + lues.nbPagesDocument() + "."
                     : null;
-            return new ContenuLu(lues.pages(), lues.pagine(), lues.provenance().name(), detail, lues.pagesSures());
+            return new ContenuLu(lues.pages(), lues.pagine(), lues.provenance().name(), detail, lues.contreLectures());
         } catch (EchecOcrException e) {
             log.info("Lecture au dépôt impossible ({}) : {}", e.motif(), e.getMessage());
             return ContenuLu.aucun(switch (e.motif()) {
