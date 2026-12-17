@@ -327,6 +327,11 @@ class LectureReperesTest {
         assertEquals("2446047.25", valeur(IndexFieldType.NOMBRE, repere, "Montant total TTC : 2 446 047,2 5 OH"),
                 "« DH » mal lu par l'OCR");
         assertEquals("2446047.25", valeur(IndexFieldType.NOMBRE, repere, "Montant total TTC\n2 446 047,25 OM"));
+        assertEquals("1234567.89", valeur(IndexFieldType.NOMBRE, repere, "Montant total TTC | 1234 567,89 |"),
+                "première espace de milliers perdue par l'OCR");
+        assertEquals("123456789", LectureReperes.nombre("123456 789,00 DH"));
+        assertEquals("1234", LectureReperes.nombre("1234 567 lots"), "sans décimales ni monnaie : rien n'est recollé");
+        assertEquals("2026", LectureReperes.nombre("2026 150"));
         // écritures normales : inchangées
         assertEquals("2446047.25", LectureReperes.nombre("2 446 047,25 DH TTC"));
         assertEquals("2446047.25", LectureReperes.nombre("2.446.047,25"));

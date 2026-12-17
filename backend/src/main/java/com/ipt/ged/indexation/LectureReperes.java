@@ -150,6 +150,15 @@ public final class LectureReperes {
      */
     private static final Pattern TETE_CHIFFREE = Pattern.compile(
             "^[+-]?\\d(?:[\\d \\u00A0\\u202F.,]|[Oo](?![\\p{L}&&[^Oo]]))*");
+    /**
+     * Montant d'un scan dont l'OCR a perdu la première espace de milliers :
+     * « 1234 567,89 » pour « 1 234 567,89 ». Reconnu seulement avec des groupes de
+     * trois chiffres derrière, deux décimales et rien d'autre qu'une monnaie ou une
+     * ponctuation après : « 2026 150 » ou « 1234 567 lots » restent tels quels.
+     */
+    private static final Pattern MILLIERS_COLLES = Pattern.compile(
+            "^(\\d{4,6})((?:[ \\u00A0\\u202F]\\d{3})+[.,]\\d{2})"
+            + "(?=[ \\u00A0\\u202F]*(?:$|\\n|[|()\\[\\].;:]|(?i:dhs?|oh|om|dm|mad|dirhams?|ttc|ht|eur|€)(?!\\p{L})))");
     /** Suite d'un montant coupé en fin de ligne : un groupe de trois chiffres en tête de la ligne suivante. */
     private static final Pattern GROUPE_EN_TETE = Pattern.compile(
             "^\\d{3}(?:[ \\u00A0\\u202F]\\d{3})*(?:[.,]\\d{1,2})?(?![\\d.,/])");
@@ -429,6 +438,13 @@ public final class LectureReperes {
         String t = s;
         Matcher o = TETE_CHIFFREE.matcher(t);
         if (o.find() && o.group().matches(".*[Oo].*")) t = o.group().replaceAll("[Oo]", "0") + t.substring(o.end());
+        Matcher c = MILLIERS_COLLES.matcher(t);
+        if (c.find()) {                                   // « 1234 567,89 » : « 1 234 567,89 »
+            String tete = c.group(1);
+            StringBuilder groupes = new StringBuilder(tete);
+            for (int i = tete.length() - 3; i > 0; i -= 3) groupes.insert(i, ' ');
+            t = groupes + c.group(2) + t.substring(c.end());
+        }
         Matcher m = NOMBRE.matcher(t);
         if (!m.find()) return t;
         String brut = m.group();
