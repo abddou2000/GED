@@ -61,6 +61,27 @@ import java.util.regex.Pattern;
 public final class LectureReperes {
 
     /** Valeur lue et page où elle a été trouvée (1 pour la première). */
+    /**
+     * Lecture vérifiée sur le texte sûr d'un scan : {@code douteuse} si la valeur
+     * lue ne s'y retrouve pas, c'est-à-dire si elle dépend d'un chiffre que la
+     * reconnaissance optique a lu avec une confiance trop faible.
+     */
+    public record LectureVerifiee(ValeurLue lue, boolean douteuse) {}
+
+    /**
+     * Comme {@link #chercher}, puis la même recherche dans {@code pagesSures}
+     * (chiffres douteux masqués, étape 3 des remarques MMED du 16/12/2026). Sans
+     * doute dans le document, une seule recherche.
+     */
+    public static LectureVerifiee chercherVerifiee(IndexFieldType nature, List<String> reperes, List<String> pages,
+                                                   List<String> pagesSures, List<String> options,
+                                                   java.util.function.Predicate<String> acceptee) {
+        ValeurLue lue = chercher(nature, reperes, pages, options, acceptee);
+        if (lue == null || pagesSures == null || pagesSures.equals(pages)) return new LectureVerifiee(lue, false);
+        ValeurLue sure = chercher(nature, reperes, pagesSures, options, acceptee);
+        return new LectureVerifiee(lue, sure == null || !lue.valeur().equals(sure.valeur()));
+    }
+
     public record ValeurLue(String valeur, int page) {
     }
 

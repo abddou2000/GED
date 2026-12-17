@@ -31,4 +31,11 @@ public class ProprietesLectureContenu {
     private int simultanees = 2;
     /** Attente d'une place libre ; sans place, la lecture est sautée (le nom du fichier sert). */
     private Duration attentePlace = Duration.ofSeconds(5);
+    /**
+     * Confiance minimale (0 à 100) d'un mot à chiffres lu par reconnaissance
+     * optique pour qu'une valeur qui en dépend soit proposée. En dessous, le champ
+     * reste vide et la lecture douteuse est montrée « à vérifier » (étape 3 des
+     * remarques MMED du 16/12/2026). 0 : aucun contrôle.
+     */
+    private int seuilConfianceChiffres = 90;
 }

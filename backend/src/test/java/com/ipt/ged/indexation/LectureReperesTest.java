@@ -340,4 +340,26 @@ class LectureReperesTest {
         assertNull(LectureReperes.nombre("Objet 12"), "un O en tête de mot n'est pas un zéro");
         assertEquals("2", LectureReperes.nombre("2 Octobre 2026"), "ni le O d'un mot");
     }
+    @Test
+    @DisplayName("Scan : une valeur qui dépend d'un chiffre douteux n'est pas proposée ; les autres le sont")
+    void lectureVerifiee() {
+        String page = "Marché n° : 08/2026\nDate du décompte : 15/12/2026\nMontant du décompte TTC : 967 654,32 DH";
+        String sure = "Marché n° : 08/2026\nDate du décompte : \uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD"
+                + "\nMontant du décompte TTC : \uFFFD\uFFFD\uFFFD 654,32 DH";
+        LectureReperes.LectureVerifiee montant = LectureReperes.chercherVerifiee(IndexFieldType.NOMBRE,
+                List.of("Montant du décompte TTC"), List.of(page), List.of(sure), null, x -> true);
+        assertEquals("967654.32", montant.lue().valeur());
+        assertTrue(montant.douteuse(), "le 967 est douteux : la valeur n'est pas proposée");
+        LectureReperes.LectureVerifiee date = LectureReperes.chercherVerifiee(IndexFieldType.DATE,
+                List.of("Date du décompte"), List.of(page), List.of(sure), null, x -> true);
+        assertTrue(date.douteuse());
+        LectureReperes.LectureVerifiee marche = LectureReperes.chercherVerifiee(IndexFieldType.TEXTE,
+                List.of("Marché n°"), List.of(page), List.of(sure), null, x -> true);
+        assertEquals("08/2026", marche.lue().valeur());
+        assertFalse(marche.douteuse(), "lu avec confiance : proposé");
+        assertFalse(LectureReperes.chercherVerifiee(IndexFieldType.NOMBRE, List.of("Montant du décompte TTC"),
+                List.of(page), List.of(page), null, x -> true).douteuse(), "PDF ou scan net : aucun doute");
+        assertNull(LectureReperes.chercherVerifiee(IndexFieldType.NOMBRE, List.of("Total général"),
+                List.of(page), List.of(sure), null, x -> true).lue(), "repère absent : rien");
+    }
 }

@@ -432,18 +432,30 @@ public class IndexationService {
             IndexField champ = champs.get(i);
             List<String> options = versCritere(champ).options();
             List<String> reperes = champ.listeReperes();
-            String valeur = null, source = null, motif = null;
+            String valeur = null, source = null, motif = null, douteuse = null;
             Integer page = null;
             if (contenuLu && !reperes.isEmpty()) {
-                LectureReperes.ValeurLue lue = LectureReperes.chercher(champ.getFieldType(), reperes,
-                        contenu.pages(), options, v -> motifDeRejet(champ, v, 1, 0) == null);
-                if (lue != null) {
+                /* Scan : la valeur doit se lire aussi dans le texte sûr, où les
+                   chiffres lus avec une confiance trop faible sont masqués. Sinon
+                   elle dépend d'un chiffre douteux : le champ reste vide et la
+                   lecture est montrée « à vérifier » (étape 3, remarques MMED du
+                   16/12/2026 : mieux vaut un champ vide qu'une valeur fausse). */
+                LectureReperes.LectureVerifiee verifiee = LectureReperes.chercherVerifiee(champ.getFieldType(),
+                        reperes, contenu.pages(), contenu.pagesSures(), options, v -> motifDeRejet(champ, v, 1, 0) == null);
+                LectureReperes.ValeurLue lue = verifiee.lue();
+                if (verifiee.douteuse()) {
+                    douteuse = lue.valeur();
+                    motif = "Scan peu lisible : la valeur lue" + (contenu.pagine() ? " (p. " + lue.page() + ")" : "")
+                            + " comporte un chiffre douteux. Vérifiez-la sur le document puis saisissez-la.";
+                } else if (lue != null) {
                     valeur = lue.valeur();
                     source = "DOCUMENT";
                     page = contenu.pagine() ? lue.page() : null;
                 }
             }
-            if (valeur == null && contenuLu && !reperes.isEmpty()) {
+            if (douteuse != null) {
+                // champ vide, motif posé ci-dessus
+            } else if (valeur == null && contenuLu && !reperes.isEmpty()) {
                 /* Document lu, repère introuvable : le champ reste VIDE (remarque de
                    MMED du 16/12/2026). Le compléter avec le nom du fichier ferait
                    valider une valeur que la GED n'a pas lue dans la pièce. */
@@ -459,7 +471,7 @@ public class IndexationService {
             }
             propositions.add(new AnalyseResponse.Proposition(
                     champ.getId(), champ.getCode(), champ.getNomIndex(), champ.getFieldType().name(),
-                    options, valeur, source, null, valeur != null, valeur != null ? null : motif, page));
+                    options, valeur, source, null, valeur != null, valeur != null ? null : motif, page, douteuse));
         }
 
         int reconnus = (int) propositions.stream().filter(AnalyseResponse.Proposition::reconnue).count();
@@ -545,7 +557,7 @@ public class IndexationService {
                     actuelles.get(champ.getId()),
                     valeur != null,
                     valeur != null ? null : motif,
-                    null));
+                    null, null));
         }
 
         int reconnus = (int) propositions.stream().filter(AnalyseResponse.Proposition::reconnue).count();

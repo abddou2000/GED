@@ -47,6 +47,11 @@ public record AnalyseResponse(
             /** Pourquoi la proposition n'est pas retenue ; null si elle l'est. */
             String motif,
             /** Page du document où la valeur a été lue (source DOCUMENT, demande 2) ; null sinon. */
-            Integer page
+            Integer page,
+            /**
+             * Valeur lue dans un scan avec un chiffre douteux : elle n'est PAS proposée
+             * (le champ reste vide), elle est montrée « à vérifier » ; null sinon.
+             */
+            String valeurDouteuse
     ) {}
 }

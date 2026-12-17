@@ -83,6 +83,14 @@
 .p-src.contenu { background: var(--marine-050); color: var(--navy); }
 .p-src.ko { background: var(--ambre-050); color: #8a6212; font-weight: 600; }
 
+/* Lecture douteuse d'un scan : montrée, pas proposée (étape 3, remarques MMED du 16/12/2026) */
+.doute-ligne {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; margin: -2px 0 6px;
+  font-size: 12px; color: #8a6212;
+}
+.doute-ligne strong { font-family: var(--font-mono); font-size: 12.5px; color: var(--ink); }
+.doute-ligne .reprendre { min-width: 0; padding: 0 8px; height: 26px; font-size: 12px; }
+
 .ref-bloc {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   margin-top: 10px; padding: 9px 11px;

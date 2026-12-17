@@ -126,10 +126,16 @@ public class ExtracteurDocumentOcr {
      * @param pages            texte de chaque page lue, dans l'ordre (page 1 en tête) ;
      * @param nbPagesDocument  pages du document ;
      * @param pagine           faux pour un format sans pages (texte, bureautique) : un seul bloc ;
-     * @param tronque          le document compte d'autres pages, non lues (plafond ou échéance).
+     * @param tronque          le document compte d'autres pages, non lues (plafond ou échéance) ;
+     * @param pagesSures       même texte, chiffres lus avec une confiance trop faible masqués
+     *                         ({@link PageReconnue}) ; identique à {@code pages} hors reconnaissance optique.
      */
     public record PagesLues(List<String> pages, int nbPagesDocument, boolean pagine,
-                            TexteDocument.Provenance provenance, boolean tronque) {
+                            TexteDocument.Provenance provenance, boolean tronque, List<String> pagesSures) {
+        public PagesLues(List<String> pages, int nbPagesDocument, boolean pagine,
+                         TexteDocument.Provenance provenance, boolean tronque) {
+            this(pages, nbPagesDocument, pagine, provenance, tronque, pages);
+        }
     }
 
     /**
@@ -145,11 +151,23 @@ public class ExtracteurDocumentOcr {
      */
     public PagesLues premieresPages(InputStream contenu, String typeMime, String langue, int maxPages,
                                     Instant echeance) throws EchecOcrException {
+        return premieresPages(contenu, typeMime, langue, maxPages, echeance, 0);
+    }
+
+    /**
+     * Idem, en masquant dans {@link PagesLues#pagesSures()} les mots à chiffres
+     * que la reconnaissance optique a lus avec une confiance inférieure à
+     * {@code seuilChiffres} (étape 3 des remarques MMED du 16/12/2026).
+     */
+    public PagesLues premieresPages(InputStream contenu, String typeMime, String langue, int maxPages,
+                                    Instant echeance, int seuilChiffres) throws EchecOcrException {
         String type = typeMime == null ? "" : typeMime.toLowerCase(Locale.ROOT);
         int plafond = Math.max(1, maxPages);
         try {
-            if (PDF.equals(type)) return pdfPremieresPages(contenu, langue, plafond, echeance);
-            if (IMAGES.contains(type)) return imagesPremieresPages(contenu.readAllBytes(), langue, plafond, echeance);
+            if (PDF.equals(type)) return pdfPremieresPages(contenu, langue, plafond, echeance, seuilChiffres);
+            if (IMAGES.contains(type)) {
+                return imagesPremieresPages(contenu.readAllBytes(), langue, plafond, echeance, seuilChiffres);
+            }
         } catch (EchecOcrException e) {
             throw e;
         } catch (Exception e) {
@@ -161,8 +179,8 @@ public class ExtracteurDocumentOcr {
         return new PagesLues(List.of(t.texte()), t.nbPages(), false, t.provenance(), false);
     }
 
-    private PagesLues pdfPremieresPages(InputStream contenu, String langue, int plafond, Instant echeance)
-            throws Exception {
+    private PagesLues pdfPremieresPages(InputStream contenu, String langue, int plafond, Instant echeance,
+                                        int seuil) throws Exception {
         PDDocument doc;
         try {
             doc = Loader.loadPDF(new RandomAccessReadBuffer(contenu), "", null, null,
@@ -178,13 +196,14 @@ public class ExtracteurDocumentOcr {
             PDFTextStripper stripper = new PDFTextStripper();
             stripper.setSortByPosition(true);
             PDFRenderer rendu = new PDFRenderer(doc);
-            List<String> pages = new ArrayList<>();
+            List<String> pages = new ArrayList<>(), sures = new ArrayList<>();
             int natives = 0, ocr = 0;
             boolean interrompu = false;
             for (int i = 0; i < aLire; i++) {
                 stripper.setStartPage(i + 1);
                 stripper.setEndPage(i + 1);
                 String page = stripper.getText(doc);
+                String sure = page;
                 if (page != null && caracteresUtiles(page) >= seuilCaracteresParPage) {
                     natives++;
                 } else {
@@ -192,7 +211,10 @@ public class ExtracteurDocumentOcr {
                     if (reste.isNegative() || reste.isZero()) { interrompu = true; break; }
                     try {
                         BufferedImage image = rendu.renderImageWithDPI(i, dpi, ImageType.GRAY);
-                        page = moteur.reconnaitre(png(image), langue, plusCourt(reste, delaiParPage));
+                        PageReconnue lue = moteur.reconnaitreAvecConfiance(png(image), langue,
+                                plusCourt(reste, delaiParPage), seuil);
+                        page = lue.texte();
+                        sure = lue.texteSur();
                     } catch (EchecOcrException e) {
                         if (pages.isEmpty()) throw e;
                         interrompu = true;
@@ -201,16 +223,17 @@ public class ExtracteurDocumentOcr {
                     ocr++;
                 }
                 pages.add(nettoyer(new StringBuilder(page == null ? "" : page)));
+                sures.add(nettoyer(new StringBuilder(sure == null ? "" : sure)));
             }
             TexteDocument.Provenance p = ocr == 0 ? TexteDocument.Provenance.COUCHE_TEXTE
                     : natives == 0 ? TexteDocument.Provenance.OCR : TexteDocument.Provenance.MIXTE;
-            return new PagesLues(pages, total, true, p, interrompu || total > aLire);
+            return new PagesLues(pages, total, true, p, interrompu || total > aLire, sures);
         }
     }
 
-    private PagesLues imagesPremieresPages(byte[] octets, String langue, int plafond, Instant echeance)
+    private PagesLues imagesPremieresPages(byte[] octets, String langue, int plafond, Instant echeance, int seuil)
             throws EchecOcrException, IOException {
-        List<String> pages = new ArrayList<>();
+        List<String> pages = new ArrayList<>(), sures = new ArrayList<>();
         try (ImageInputStream iis = ImageIO.createImageInputStream(new ByteArrayInputStream(octets))) {
             Iterator<ImageReader> lecteurs = iis != null ? ImageIO.getImageReaders(iis) : null;
             int total = 1;
@@ -223,8 +246,8 @@ public class ExtracteurDocumentOcr {
                 if (lecteur == null || total == 1) {
                     // Image simple, ou format que Java ne découpe pas : le moteur la lit d'un bloc.
                     Duration reste = plusCourt(Duration.between(Instant.now(), echeance), delaiParPage);
-                    pages.add(nettoyer(new StringBuilder(texte(moteur.reconnaitre(octets, langue, reste)))));
-                    return new PagesLues(pages, 1, true, TexteDocument.Provenance.OCR, false);
+                    ajouter(pages, sures, moteur.reconnaitreAvecConfiance(octets, langue, reste, seuil));
+                    return new PagesLues(pages, 1, true, TexteDocument.Provenance.OCR, false, sures);
                 }
                 int aLire = Math.min(total, plafond);
                 boolean interrompu = false;
@@ -232,15 +255,15 @@ public class ExtracteurDocumentOcr {
                     Duration reste = Duration.between(Instant.now(), echeance);
                     if (reste.isNegative() || reste.isZero()) { interrompu = true; break; }
                     try {
-                        pages.add(nettoyer(new StringBuilder(texte(
-                                moteur.reconnaitre(png(lecteur.read(i)), langue, plusCourt(reste, delaiParPage))))));
+                        ajouter(pages, sures, moteur.reconnaitreAvecConfiance(png(lecteur.read(i)), langue,
+                                plusCourt(reste, delaiParPage), seuil));
                     } catch (EchecOcrException e) {
                         if (pages.isEmpty()) throw e;
                         interrompu = true;
                         break;
                     }
                 }
-                return new PagesLues(pages, total, true, TexteDocument.Provenance.OCR, interrompu || total > aLire);
+                return new PagesLues(pages, total, true, TexteDocument.Provenance.OCR, interrompu || total > aLire, sures);
             } finally {
                 if (lecteur != null) lecteur.dispose();
             }
@@ -255,6 +278,11 @@ public class ExtracteurDocumentOcr {
 
     private static String texte(String s) {
         return s == null ? "" : s;
+    }
+
+    private static void ajouter(List<String> pages, List<String> sures, PageReconnue lue) {
+        pages.add(nettoyer(new StringBuilder(texte(lue == null ? null : lue.texte()))));
+        sures.add(nettoyer(new StringBuilder(texte(lue == null ? null : lue.texteSur()))));
     }
 
     /* ---------- PDF ---------- */

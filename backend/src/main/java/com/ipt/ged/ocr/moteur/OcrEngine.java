@@ -32,4 +32,15 @@ public interface OcrEngine {
      * @return texte dans l'ordre logique des caractères (l'arabe n'est pas inversé).
      */
     String reconnaitre(byte[] image, String langue, Duration delai) throws EchecOcrException;
+
+    /**
+     * Reconnaît une page et masque, dans le texte sûr, les mots à chiffres lus
+     * avec une confiance inférieure à {@code seuilChiffres} (0 à 100). Sert à la
+     * lecture des index au dépôt : un chiffre douteux ne doit pas remplir un champ.
+     * Par défaut (moteur sans mesure de confiance), rien n'est masqué.
+     */
+    default PageReconnue reconnaitreAvecConfiance(byte[] image, String langue, Duration delai, int seuilChiffres)
+            throws EchecOcrException {
+        return PageReconnue.sure(reconnaitre(image, langue, delai));
+    }
 }

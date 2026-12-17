@@ -160,6 +160,8 @@
                       } @else {
                         <span class="p-src">nom du fichier</span>
                       }
+                    } @else if (c.valeurDouteuse) {
+                      <span class="p-src ko doute" [matTooltip]="c.motif || ''">à vérifier</span>
                     } @else {
                       <span class="p-src ko" [matTooltip]="c.motif || ''">à saisir</span>
                     }
@@ -207,6 +209,15 @@
                              (input)="majValeur(c, $any($event.target).value)" />
                     </mat-form-field>
                   }
+                }
+                <!-- Scan peu lisible (étape 3, remarques MMED du 16/12/2026) : la lecture
+                     douteuse n'est pas proposée ; elle est montrée, à reprendre après
+                     vérification sur le document. -->
+                @if (indexationAuto() && !c.reconnue && c.valeurDouteuse && !valeurDe(c)) {
+                  <div class="doute-ligne">
+                    <span>Scan peu lisible : lu <strong>{{ lectureDouteuse(c) }}</strong>, à vérifier sur le document.</span>
+                    <button mat-button type="button" class="reprendre" (click)="majValeur(c, c.valeurDouteuse)">Reprendre</button>
+                  </div>
                 }
               </div>
             }

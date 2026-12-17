@@ -64,6 +64,29 @@ class ExtracteurPremieresPagesTest {
     }
 
     @Test
+    @DisplayName("Page scannée lue avec un doute : texte sûr transmis, la page native reste identique")
+    void pageScanneeDouteuse() throws Exception {
+        OcrEngine douteux = new OcrEngine() {
+            @Override public String nom() { return "douteux"; }
+            @Override public boolean disponible() { return true; }
+            @Override public java.util.Set<String> languesInstallees() { return java.util.Set.of("fra"); }
+            @Override public String reconnaitre(byte[] image, String langue, Duration delai) { return "Montant : 967 654,32"; }
+            @Override public PageReconnue reconnaitreAvecConfiance(byte[] image, String langue, Duration delai, int seuil) {
+                return new PageReconnue("Montant : 967 654,32", seuil > 0 ? "Montant : \uFFFD\uFFFD\uFFFD 654,32" : "Montant : 967 654,32");
+            }
+        };
+        ExtracteurDocumentOcr ex = new ExtracteurDocumentOcr(douteux, new ExtracteurBureautique(), 72, 25, Duration.ofSeconds(60));
+        byte[] pdf = Scans.pdf(List.of(blanc(), NATIVE + "2"));
+        ExtracteurDocumentOcr.PagesLues l = ex.premieresPages(new ByteArrayInputStream(pdf), FormatsReconnus.PDF, "fra", 3,
+                plusTard(), 90);
+        assertEquals(List.of("Montant : 967 654,32", NATIVE + "2"), l.pages());
+        assertEquals(List.of("Montant : \uFFFD\uFFFD\uFFFD 654,32", NATIVE + "2"), l.pagesSures());
+        ExtracteurDocumentOcr.PagesLues sansSeuil = ex.premieresPages(new ByteArrayInputStream(pdf), FormatsReconnus.PDF,
+                "fra", 3, plusTard());
+        assertEquals(sansSeuil.pages(), sansSeuil.pagesSures(), "sans seuil : rien n'est masqué");
+    }
+
+    @Test
     @DisplayName("Échéance passée : aucune reconnaissance lancée, les pages natives déjà lues restent")
     void echeance() throws Exception {
         byte[] pdf = Scans.pdf(List.of(NATIVE + "1", blanc(), NATIVE + "3"));

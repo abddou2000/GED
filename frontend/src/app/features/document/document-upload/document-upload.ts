@@ -478,6 +478,17 @@ export class DocumentUpload implements OnInit {
     return lireBooleen(this.valeurDe(champ));
   }
 
+  /** Lecture douteuse d'un scan, écrite comme l'opérateur la lit : 967 654,32 ; 15/12/2026. */
+  protected lectureDouteuse(champ: ChampApercu): string {
+    const v = champ.valeurDouteuse ?? '';
+    if (champ.fieldType === 'DATE' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return v.split('-').reverse().join('/');
+    if (champ.fieldType === 'NOMBRE' && /^-?\d+(\.\d+)?$/.test(v)) {
+      const [e, d] = v.split('.');
+      return e.replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f') + (d ? ',' + d : '');
+    }
+    return v;
+  }
+
   /** L'opérateur corrige une proposition, ou saisit un champ que la GED n'a pas su lire. */
   majValeur(champ: ChampApercu, valeur: string): void {
     this.valeursIndex.update(v => ({ ...v, [champ.indexFieldId]: valeur }));

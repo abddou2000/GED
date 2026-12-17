@@ -576,6 +576,7 @@ surcharges:
   GroupeResponse.total: {description: "Nombre de documents du groupe.", exemple: 12}
   Proposition.motif: {description: "Pourquoi la proposition n'est pas retenue ; nul si elle l'est.", exemple: "Date invalide : 31/02/2026"}
   Proposition.page: {description: "Page du document où la valeur a été lue (à partir de 1) ; nul si elle ne vient pas du document.", exemple: 1}
+  Proposition.valeurDouteuse: {description: "Valeur lue dans un scan avec un chiffre douteux (confiance de la reconnaissance optique sous le seuil) : elle n'est pas proposée, le champ reste à saisir ; nul sinon.", exemple: "967654.32"}
   RevocationRequest.motif: {description: "Motif de la révocation (obligatoire).", exemple: "Clé exposée dans un journal applicatif"}
   ApplicationRequest.code: {description: "Code de l'application : minuscules, chiffres et tirets, immuable.", exemple: "bureau-ordre"}
   ApplicationResponse.code: {description: "Code de l'application.", exemple: "bureau-ordre"}

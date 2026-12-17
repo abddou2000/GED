@@ -87,4 +87,25 @@ describe('DocumentUpload — valeurs lues dans le document', () => {
     expect(el.textContent).toContain('reconnaissance optique');
     expect(el.textContent).toContain('Lecture limitée aux 3 premières pages sur 12.');
   });
+  /* Étape 3 des remarques MMED du 16/12/2026 : un chiffre douteux d'un scan ne
+     remplit pas le champ ; la lecture est montrée « à vérifier », à reprendre. */
+  it('scan peu lisible : valeur non proposée, montrée « à vérifier », reprise d’un clic', () => {
+    const reponse = apercu('OCR', null);
+    reponse.champs[2] = {
+      ...champ('Montant', null, null), fieldType: 'NOMBRE', valeurDouteuse: '967654.32',
+      motif: 'Scan peu lisible : la valeur lue (p. 1) comporte un chiffre douteux.',
+    };
+    const f = ouvrir(reponse);
+    const el = f.nativeElement as HTMLElement;
+    const sources = Array.from(el.querySelectorAll('.p-src')).map(s => s.textContent?.trim());
+    expect(sources).toEqual(['document · p. 1', 'nom du fichier', 'à vérifier']);
+    const ligne = el.querySelector('.doute-ligne') as HTMLElement;
+    expect(ligne.textContent).toContain('967\u202f654,32');
+    expect((el.querySelectorAll('.prop')[2].querySelector('input') as HTMLInputElement).value).toBe('');
+
+    (ligne.querySelector('button.reprendre') as HTMLButtonElement).click();
+    f.detectChanges();
+    expect(f.componentInstance['valeursIndex']()['Montant']).toBe('967654.32');
+    expect(el.querySelector('.doute-ligne')).toBeNull();
+  });
 });

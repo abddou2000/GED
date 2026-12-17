@@ -13,7 +13,9 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
@@ -126,6 +128,62 @@ public class MoteurTesseract implements OcrEngine {
 
     @Override
     public String reconnaitre(byte[] image, String langue, Duration delai) throws EchecOcrException {
+        return new String(executer(image, langue, delai, List.of()), StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Même reconnaissance, sortie TSV de Tesseract (un mot par ligne, avec sa
+     * confiance) : le texte est recomposé à l'identique de la sortie texte, et
+     * sa version sûre masque les mots à chiffres sous le seuil.
+     */
+    @Override
+    public PageReconnue reconnaitreAvecConfiance(byte[] image, String langue, Duration delai, int seuilChiffres)
+            throws EchecOcrException {
+        byte[] tsv = executer(image, langue, delai,
+                List.of("-c", "tessedit_create_txt=0", "-c", "tessedit_create_tsv=1"));
+        return depuisTsv(new String(tsv, StandardCharsets.UTF_8), seuilChiffres);
+    }
+
+    /**
+     * Recompose le texte d'une page depuis la sortie TSV : mots d'une ligne
+     * séparés par une espace, lignes par un saut de ligne, paragraphes par une
+     * ligne vide — comme la sortie texte de Tesseract. Les « mots » vides (traits
+     * de tableau) sont ignorés, comme elle les ignore.
+     */
+    static PageReconnue depuisTsv(String tsv, int seuilChiffres) {
+        Map<String, Map<String, List<String[]>>> paragraphes = new LinkedHashMap<>();
+        for (String ligne : tsv.split("\n")) {
+            String[] c = ligne.split("\t", 12);
+            if (c.length < 12 || !"5".equals(c[0]) || c[11].isBlank()) continue;
+            String mot = c[11].strip();
+            double confiance;
+            try {
+                confiance = Double.parseDouble(c[10]);
+            } catch (NumberFormatException e) {
+                confiance = -1;
+            }
+            boolean douteux = confiance >= 0 && confiance < seuilChiffres && mot.chars().anyMatch(Character::isDigit);
+            String masque = douteux ? String.valueOf(PageReconnue.MASQUE).repeat(mot.length()) : mot;
+            paragraphes.computeIfAbsent(c[1] + "/" + c[2] + "/" + c[3], k -> new LinkedHashMap<>())
+                    .computeIfAbsent(c[4], k -> new ArrayList<>()).add(new String[]{mot, masque});
+        }
+        StringBuilder texte = new StringBuilder(), sur = new StringBuilder();
+        for (Map<String, List<String[]>> lignes : paragraphes.values()) {
+            if (!texte.isEmpty()) { texte.append('\n'); sur.append('\n'); }
+            for (List<String[]> mots : lignes.values()) {
+                for (int i = 0; i < mots.size(); i++) {
+                    if (i > 0) { texte.append(' '); sur.append(' '); }
+                    texte.append(mots.get(i)[0]);
+                    sur.append(mots.get(i)[1]);
+                }
+                texte.append('\n');
+                sur.append('\n');
+            }
+        }
+        return new PageReconnue(texte.toString(), sur.toString());
+    }
+
+    private byte[] executer(byte[] image, String langue, Duration delai, List<String> format) throws EchecOcrException {
         verifierLangue(langue);
         List<String> args = new ArrayList<>(List.of(commande, "stdin", "stdout"));
         if (!tessdata.isEmpty()) {
@@ -134,6 +192,7 @@ public class MoteurTesseract implements OcrEngine {
         }
         args.addAll(List.of("-l", langue, "--oem", oem, "--psm", psm));
         args.addAll(options);
+        args.addAll(format);
 
         ProcessBuilder pb = new ProcessBuilder(args);
         pb.environment().put("OMP_THREAD_LIMIT", "1");
@@ -162,7 +221,7 @@ public class MoteurTesseract implements OcrEngine {
                 throw new EchecOcrException(EchecOcrException.Motif.ERREUR_MOTEUR,
                         "Tesseract a échoué (code " + p.exitValue() + ") : " + premiereLigne(err));
             }
-            return new String(texte, StandardCharsets.UTF_8);
+            return texte;
         } catch (InterruptedException e) {
             tuer(p);
             Thread.currentThread().interrupt();
