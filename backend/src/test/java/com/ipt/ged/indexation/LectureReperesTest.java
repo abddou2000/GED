@@ -309,4 +309,35 @@ class LectureReperesTest {
         assertNull(valeur(IndexFieldType.DATE, "[année]", rc), "une année seule n'est pas une date complète");
         assertNull(valeur(IndexFieldType.NOMBRE, "[année]", "Exercice 2026 clos"), "l'année doit être SEULE sur sa ligne");
     }
+    @Test
+    @DisplayName("Montant d'un scan ou d'un PDF : décimales détachées recollées, O lu pour un zéro")
+    void montantsDeScan() {
+        // Remarque MMED du 16/12/2026 : « 2 446 047,25 » était lu 2446047.2
+        String repere = "Montant total TTC";
+        assertEquals("2446047.25", valeur(IndexFieldType.NOMBRE, repere, "Montant total TTC : 2 446 047,2 5 DH"));
+        assertEquals("2446047.25", valeur(IndexFieldType.NOMBRE, repere, "Montant total TTC : 2 446 047, 25 DH"));
+        assertEquals("2446047.25", valeur(IndexFieldType.NOMBRE, repere, "Montant total TTC : 2 446 047 ,25"));
+        assertEquals("2446047.25", valeur(IndexFieldType.NOMBRE, repere, "Montant total TTC : 2 446 O47,25 DH"));
+        assertEquals("2446047.25", valeur(IndexFieldType.NOMBRE, repere, "Montant total TTC | 2 446 047,2 5 |"));
+        assertEquals("2446047.25", valeur(IndexFieldType.NOMBRE, repere, "Montant total TTC : 2 446 047,2\n5 DH\nArrêté le présent"),
+                "dernier chiffre passé à la ligne");
+        assertEquals("2446047.25", valeur(IndexFieldType.NOMBRE, repere, "Montant total TTC\n2 446 047,2 5"),
+                "valeur seule sur la ligne suivante");
+        assertEquals("1000000", valeur(IndexFieldType.NOMBRE, repere, "Montant total TTC : 1 OOO OOO,OO DH"));
+        assertEquals("2446047.25", valeur(IndexFieldType.NOMBRE, repere, "Montant total TTC : 2 446 047,2 5 OH"),
+                "« DH » mal lu par l'OCR");
+        assertEquals("2446047.25", valeur(IndexFieldType.NOMBRE, repere, "Montant total TTC\n2 446 047,25 OM"));
+        // écritures normales : inchangées
+        assertEquals("2446047.25", LectureReperes.nombre("2 446 047,25 DH TTC"));
+        assertEquals("2446047.25", LectureReperes.nombre("2.446.047,25"));
+        assertEquals("2446047.25", LectureReperes.nombre("2,446,047.25"));
+        assertEquals("20", LectureReperes.nombre("20 %"));
+        assertEquals("2.5", LectureReperes.nombre("2,5 %"));
+        // pas de recollage hors d'un montant
+        assertEquals("12.5", LectureReperes.nombre("12,5 3 lots"), "la suite n'est pas une monnaie");
+        assertEquals("3", LectureReperes.nombre("3 du 30/11/2026"));
+        assertEquals("3", valeur(IndexFieldType.NOMBRE, "Décompte n°", "Décompte n° 3\n5 DH"), "aucune décimale à compléter");
+        assertNull(LectureReperes.nombre("Objet 12"), "un O en tête de mot n'est pas un zéro");
+        assertEquals("2", LectureReperes.nombre("2 Octobre 2026"), "ni le O d'un mot");
+    }
 }

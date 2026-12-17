@@ -106,9 +106,29 @@ public final class LectureReperes {
     /** Montant en lettres suivi de ses chiffres entre parenthèses, au plus une ligne plus bas, sans chiffre avant. */
     private static final Pattern NOMBRE_ENTRE_PARENTHESES = Pattern.compile(
             "^[^\\d()\\n]{0,80}(?:\\n[^\\d()\\n]{0,80})?\\(\\s*([0-9][0-9 .,\\u00A0\\u202F]*)");
-    /** Ce qui peut suivre un nombre seul sur sa ligne : unité, monnaie, ponctuation, trait de tableau. */
+    /**
+     * Ce qui peut suivre un nombre seul sur sa ligne : unité, monnaie, ponctuation,
+     * trait de tableau. « OH », « OM », « DM » : « DH » mal lu par l'OCR d'un scan.
+     */
     private static final Pattern UNITES_SEULES = Pattern.compile(
-            "(?i)^(?:\\s|[.,;:)\\]|¦»]|dhs?|mad|dirhams?|ttc|ht|eur|€|%)*$");
+            "(?i)^(?:\\s|[.,;:)\\]|¦»]|dhs?|oh|om|dm|mad|dirhams?|ttc|ht|eur|€|%)*$");
+    /**
+     * Décimales détachées par une espace, telles que les rendent l'OCR d'un scan ou
+     * l'espacement d'un PDF (remarque MMED du 16/12/2026 : « 2 446 047,2 5 » était
+     * lu 2446047.2) : séparateur détaché (« , 25 », « ,2 5 », « ,25 » précédé d'une
+     * espace) ou dernier chiffre détaché (« 5 » après « ,2 »). Recollées seulement
+     * si la suite est vide, une monnaie ou une ponctuation : « 12,5 3 lots » reste 12.5.
+     */
+    private static final Pattern DECIMALES_DETACHEES = Pattern.compile(
+            "^(?:[ \\u00A0\\u202F]?([.,])[ \\u00A0\\u202F]?(\\d)[ \\u00A0\\u202F]?(\\d)|[ \\u00A0\\u202F](\\d))"
+            + "(?=[ \\u00A0\\u202F]*(?:$|\\n|[|()\\[\\].;:]|(?i:dhs?|oh|om|dm|mad|dirhams?|ttc|ht|eur|€)(?!\\p{L})))");
+    /**
+     * Nombre de tête où l'OCR d'un scan a pu lire la lettre O pour un zéro
+     * (« 2 446 O47,25 », « 1 OOO OOO,OO ») : commence par un chiffre ; un O n'en
+     * fait partie que s'il n'est pas suivi d'une autre lettre (« 2 Octobre » : non).
+     */
+    private static final Pattern TETE_CHIFFREE = Pattern.compile(
+            "^[+-]?\\d(?:[\\d \\u00A0\\u202F.,]|[Oo](?![\\p{L}&&[^Oo]]))*");
     /** Suite d'un montant coupé en fin de ligne : un groupe de trois chiffres en tête de la ligne suivante. */
     private static final Pattern GROUPE_EN_TETE = Pattern.compile(
             "^\\d{3}(?:[ \\u00A0\\u202F]\\d{3})*(?:[.,]\\d{1,2})?(?![\\d.,/])");
@@ -341,6 +361,7 @@ public final class LectureReperes {
         return switch (nature) {
             case NOMBRE -> {
                 if (NOMBRE_ENTRE_PARENTHESES.matcher(t).find()) yield true;   // « (100.000,00 DH) »
+                t = chiffres(t);
                 Matcher m = NOMBRE.matcher(t);
                 yield m.find() && UNITES_SEULES.matcher(t.substring(m.end())).matches();
             }
@@ -376,8 +397,28 @@ public final class LectureReperes {
         String suivante = apres.substring(finLigne + 1);
         int fin = suivante.indexOf('\n');
         suivante = (fin < 0 ? suivante : suivante.substring(0, fin)).strip();
-        if (!GROUPE_EN_TETE.matcher(suivante).find()) return null;
-        return nombre(t + " " + suivante);
+        if (GROUPE_EN_TETE.matcher(suivante).find()) return nombre(t + " " + suivante);
+        // « 2 446 047,2 » en fin de ligne, « 5 DH » en tête de la suivante
+        String joint = t + " " + suivante;
+        return t.matches(".*\\d[.,]\\d") && !chiffres(joint).equals(joint) ? nombre(joint) : null;
+    }
+
+    /** Chiffres d'un scan ou d'un PDF remis d'aplomb : O lu pour un zéro, décimales détachées recollées. */
+    static String chiffres(String s) {
+        String t = s;
+        Matcher o = TETE_CHIFFREE.matcher(t);
+        if (o.find() && o.group().matches(".*[Oo].*")) t = o.group().replaceAll("[Oo]", "0") + t.substring(o.end());
+        Matcher m = NOMBRE.matcher(t);
+        if (!m.find()) return t;
+        String brut = m.group();
+        String reste = t.substring(m.end());
+        Matcher d = DECIMALES_DETACHEES.matcher(reste);
+        if (!d.find()) return t;
+        if (d.group(4) != null) {                         // « …,2 5 » : le dernier chiffre détaché
+            return brut.matches(".*\\d[.,]\\d") ? brut + d.group(4) + reste.substring(d.end()) : t;
+        }
+        if (brut.matches(".*[.,]\\d{1,2}")) return t;    // décimales déjà lues
+        return brut + d.group(1) + d.group(2) + d.group(3) + reste.substring(d.end());
     }
 
     /** Date en tête de la suite, en AAAA-MM-JJ ; une date impossible (31/02) n'est pas lue. */
@@ -444,8 +485,10 @@ public final class LectureReperes {
      * « 1.250,50 » donne 1250.50. Refus : nombre collé à « / » ou « - » suivis
      * d'un chiffre (« 12/2025 » n'est pas un nombre), séparateur unique suivi
      * de trois chiffres (« 184.500 » : milliers ou décimales ? on ne devine pas).
+     * Les chiffres d'un scan ou d'un PDF sont d'abord remis d'aplomb ({@link #chiffres}).
      */
     static String nombre(String s) {
+        s = chiffres(s);
         Matcher m = NOMBRE.matcher(s);
         if (!m.find()) return null;
         String brut = m.group();
