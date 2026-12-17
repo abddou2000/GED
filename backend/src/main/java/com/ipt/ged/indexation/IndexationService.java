@@ -375,8 +375,10 @@ public class IndexationService {
      * <p>Lecture du contenu (évolution MMED du 14/12/2026, demande 2) : quand
      * elle est activée et qu'un index porte des <b>repères</b>, les premières
      * pages du fichier sont lues et la valeur qui suit un repère est proposée,
-     * avec sa page. Ordre pour chaque index : repères, puis nom du fichier, puis
-     * saisie. Désactivée (défaut, §4.3.3), rien ne change.</p>
+     * avec sa page. Ordre pour chaque index : repères, puis saisie — un index à
+     * repères dont le document a été lu ne reprend PAS le nom du fichier (remarque
+     * de MMED du 16/12/2026) ; sans repère, ou document illisible : nom du fichier,
+     * puis saisie. Désactivée (défaut, §4.3.3), rien ne change.</p>
      */
     @Transactional(readOnly = true)
     public ApercuResponse apercu(UUID typeDocumentId, String nomFichier, MultipartFile fichier) {
@@ -441,15 +443,18 @@ public class IndexationService {
                     page = contenu.pagine() ? lue.page() : null;
                 }
             }
-            if (valeur == null) {
+            if (valeur == null && contenuLu && !reperes.isEmpty()) {
+                /* Document lu, repère introuvable : le champ reste VIDE (remarque de
+                   MMED du 16/12/2026). Le compléter avec le nom du fichier ferait
+                   valider une valeur que la GED n'a pas lue dans la pièce. */
+                motif = "Repère introuvable dans le document (« " + String.join(" », « ", reperes)
+                        + " ») : à saisir.";
+            } else if (valeur == null) {
                 String segment = segmentPour(champ, segments, i);
                 motif = motifDeRejet(champ, segment, segments.size(), i);
                 if (motif == null) {
                     valeur = segment;
                     source = "NOM_FICHIER";
-                } else if (contenuLu && !reperes.isEmpty()) {
-                    motif = "Repère introuvable dans le document (« " + String.join(" », « ", reperes) + " »). "
-                            + motif;
                 }
             }
             propositions.add(new AnalyseResponse.Proposition(

@@ -44,6 +44,14 @@ import java.util.regex.Pattern;
  *       numéro (« n° », « réf. »), un identifiant qui contient un chiffre (ses
  *       segments « /… » compris : « 07/AOO/MARCHICA MED/2026 ») ; sinon la
  *       suite de la ligne jusqu'à un grand blanc ;</li>
+ *   <li>dates en lettres : jour de la semaine admis (« Le Lundi 26 janvier
+ *       2015 ») et mois mal écrit ou mal lu par l'OCR reconnu s'il ne ressemble
+ *       qu'à un seul mois, à une lettre près (« Javier », « ao t ») ; sous un
+ *       repère qui finit sa ligne, une date qui OUVRE la ligne suivante est lue
+ *       (« SEANCE PUBLIQUE » / « Le Lundi 26 Janvier 2015 à 10h00, … ») ;</li>
+ *   <li>repère spécial {@value #REPERE_ANNEE} : une année seule sur sa ligne
+ *       (« 2014 » sous le titre d'un règlement de consultation), pour un index
+ *       de nature nombre ou texte ;</li>
  *   <li>chaque valeur passe le contrôle de l'index ; refusée, la recherche
  *       continue (occurrence suivante, puis repère suivant) ;</li>
  *   <li>rien de sûr : {@code null}. La GED ne devine jamais — une écriture
@@ -72,8 +80,11 @@ public final class LectureReperes {
             "^(\\d{1,2})\\s*[/.\\-]\\s*(\\d{1,2})\\s*[/.\\-]\\s*(\\d{4})(?!\\d)");
     private static final Pattern DATE_AAAA_MM_JJ = Pattern.compile("^(\\d{4})[/.\\-](\\d{1,2})[/.\\-](\\d{1,2})(?!\\d)");
     private static final Pattern DATE_EN_LETTRES = Pattern.compile(
-            "^(?:le\\s+)?(\\d{1,2})(?:er)?\\s+(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre"
-                    + "|novembre|decembre)\\s+(\\d{4})(?!\\d)");
+            "^(?:le\\s+)?(?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\\s+)?(\\d{1,2})(?:er)?\\s+"
+                    + "([a-z]{2,9}(?:\\s[a-z]{1,6})?)\\s+(\\d{4})(?!\\d)");
+    /** Repère spécial : une année seule sur sa ligne. */
+    static final String REPERE_ANNEE = "[année]";
+    private static final Pattern ANNEE_SEULE = Pattern.compile("^\\s*((?:19|20)\\d{2})[\\s.,;:]*$");
     private static final Map<String, Integer> MOIS = Map.ofEntries(
             Map.entry("janvier", 1), Map.entry("fevrier", 2), Map.entry("mars", 3), Map.entry("avril", 4),
             Map.entry("mai", 5), Map.entry("juin", 6), Map.entry("juillet", 7), Map.entry("aout", 8),
@@ -123,6 +134,11 @@ public final class LectureReperes {
                                      List<String> options, Predicate<String> acceptee) {
         if (reperes == null || pages == null) return null;
         for (String repere : reperes) {
+            if (estRepereAnnee(repere)) {
+                ValeurLue annee = annee(nature, pages, acceptee);
+                if (annee != null) return annee;
+                continue;
+            }
             Pattern motif = motifDuRepere(repere);
             if (motif == null) continue;
             boolean numero = MARQUE_NUMERO.matcher(versCle(repere)).find();
@@ -144,6 +160,13 @@ public final class LectureReperes {
                         String suivante = ligneSuivante(reste);
                         if (suivante == null) {
                             valeur = null;
+                        } else if (nature == IndexFieldType.DATE) {
+                            // Une date seule, ou une date EN LETTRES qui ouvre la ligne suivante
+                            // (« Le Lundi 26 Janvier 2015 à 10h00, … ») ; une date en chiffres
+                            // suivie de texte est une ligne de tableau (« 12/03/2026 Livraison… »).
+                            valeur = seuleSurLaLigne(nature, suivante, false)
+                                    || DATE_EN_LETTRES.matcher(comparable(suivante.strip())).find()
+                                    ? date(suivante) : null;
                         } else if (nature != IndexFieldType.TEXTE || numero) {
                             // Cellule de tableau : la valeur est SEULE à la ligne suivante.
                             // Sous un en-tête de colonne, la ligne suivante est une ligne du
@@ -157,6 +180,23 @@ public final class LectureReperes {
                     }
                     if (valeur != null && acceptee.test(valeur)) return new ValeurLue(valeur, p + 1);
                 }
+            }
+        }
+        return null;
+    }
+
+    /** « [année] », « [Annee] »… : le repère spécial de l'année seule sur sa ligne. */
+    static boolean estRepereAnnee(String repere) {
+        return repere != null && versCle(repere).equals(versCle(REPERE_ANNEE));
+    }
+
+    /** Première année seule sur sa ligne, page après page ; nature nombre ou texte seulement. */
+    private static ValeurLue annee(IndexFieldType nature, List<String> pages, Predicate<String> acceptee) {
+        if (nature != IndexFieldType.NOMBRE && nature != IndexFieldType.TEXTE) return null;
+        for (int p = 0; p < pages.size(); p++) {
+            for (String ligne : compatible(pages.get(p)).split("\\R")) {
+                Matcher m = ANNEE_SEULE.matcher(ligne);
+                if (m.matches() && acceptee.test(m.group(1))) return new ValeurLue(m.group(1), p + 1);
             }
         }
         return null;
@@ -348,8 +388,46 @@ public final class LectureReperes {
         m = DATE_AAAA_MM_JJ.matcher(c);
         if (m.find()) return iso(m.group(1), m.group(2), m.group(3));
         m = DATE_EN_LETTRES.matcher(c);
-        if (m.find()) return iso(m.group(3), String.valueOf(MOIS.get(m.group(2))), m.group(1));
+        if (m.find()) {
+            Integer mois = mois(m.group(2));
+            if (mois != null) return iso(m.group(3), String.valueOf(mois), m.group(1));
+        }
         return null;
+    }
+
+    /**
+     * Mois écrit en lettres, sans accent : exact, ou à une lettre près d'un seul
+     * mois (« javier », « septembe ») ; un mot coupé par l'OCR est recollé
+     * (« ao t »). Deux mois aussi proches l'un que l'autre : rien (on ne devine pas).
+     */
+    static Integer mois(String mot) {
+        String m = mot.replace(" ", "");
+        if (MOIS.containsKey(m)) return MOIS.get(m);
+        // Mot entier : 4 lettres au moins ; mot recollé (« ao t ») : 3.
+        if (m.length() < (mot.contains(" ") ? 3 : 4)) return null;
+        Integer trouve = null;
+        for (Map.Entry<String, Integer> e : MOIS.entrySet()) {
+            if (distance(m, e.getKey()) <= 1) {
+                if (trouve != null) return null;
+                trouve = e.getValue();
+            }
+        }
+        return trouve;
+    }
+
+    /** Distance d'édition (insertion, suppression, substitution). */
+    private static int distance(String a, String b) {
+        int[] prec = new int[b.length() + 1], cour = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) prec[j] = j;
+        for (int i = 1; i <= a.length(); i++) {
+            cour[0] = i;
+            for (int j = 1; j <= b.length(); j++) {
+                int sub = prec[j - 1] + (a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1);
+                cour[j] = Math.min(sub, Math.min(prec[j] + 1, cour[j - 1] + 1));
+            }
+            int[] t = prec; prec = cour; cour = t;
+        }
+        return prec[b.length()];
     }
 
     private static String iso(String annee, String mois, String jour) {

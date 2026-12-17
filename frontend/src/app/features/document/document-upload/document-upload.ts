@@ -650,7 +650,6 @@ export class DocumentUpload implements OnInit {
   private valeursDepuis(a: Apercu): Record<string, string> {
     const precedentes = this.valeursIndex();
     const valeurs: Record<string, string> = {};
-    const aujourdhui = versIso(new Date()) ?? '';
     for (const c of a.champs) {
       /* Une saisie de l'opérateur n'est JAMAIS écrasée par une proposition :
          il a corrigé en connaissance de cause, la machine n'a pas à revenir
@@ -660,10 +659,10 @@ export class DocumentUpload implements OnInit {
         continue;
       }
       if (!this.indexationAuto()) { valeurs[c.indexFieldId] = ''; continue; }
-      /* Une date que le nom du fichier ne donne pas prend la date du jour :
-         c'est la valeur juste dans la quasi-totalité des dépôts, et elle reste
-         corrigeable ici même, avant tout enregistrement. */
-      valeurs[c.indexFieldId] = c.valeurProposee ?? (c.fieldType === 'DATE' ? aujourdhui : '');
+      /* Ce que la GED n'a pas lu reste VIDE, date comprise (remarque de MMED du
+         16/12/2026) : une date du jour posée d'office était validée telle quelle
+         par l'agent, à la place de la vraie date de la pièce. */
+      valeurs[c.indexFieldId] = c.valeurProposee ?? '';
     }
     return valeurs;
   }

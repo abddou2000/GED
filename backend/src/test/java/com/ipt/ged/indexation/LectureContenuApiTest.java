@@ -182,15 +182,19 @@ class LectureContenuApiTest {
     }
 
     @Test
-    @DisplayName("Repère absent du document : retour au nom du fichier, puis à la saisie, avec le motif")
-    void repereAbsentRetourAuNomDuFichier() throws Exception {
+    @DisplayName("Repère absent du document lu : champ vide, avec le motif (pas de repli sur le nom du fichier)")
+    void repereAbsentChampVide() throws Exception {
         byte[] sansMarche = pdf(List.of(List.of("DÉCOMPTE PROVISOIRE N° 3", "Date du décompte 30/11/2026")));
         JsonNode a = apercu("15-2025_9.pdf", sansMarche);
 
+        // Remarque de MMED du 16/12/2026 : le nom du fichier (« 15-2025 ») ne
+        // remplit plus un index à repères quand le document a été lu.
         JsonNode marche = champ(a, "N° de marché");
-        assertEquals("15-2025", marche.get("valeurProposee").asText(), "1er segment du nom du fichier");
-        assertEquals("NOM_FICHIER", marche.get("source").asText());
-        assertTrue(marche.get("page").isNull());
+        assertTrue(marche.get("valeurProposee").isNull(), marche.toString());
+        assertTrue(marche.get("source").isNull());
+        assertFalse(marche.get("reconnue").asBoolean());
+        assertTrue(marche.get("motif").asText().startsWith("Repère introuvable dans le document"),
+                marche.get("motif").asText());
 
         JsonNode decompte = champ(a, "N° de décompte");
         assertEquals("3", decompte.get("valeurProposee").asText(), "le document prime sur le nom du fichier (« 9 »)");

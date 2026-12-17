@@ -276,4 +276,37 @@ class LectureReperesTest {
                 List.of("| Fournisseur | Atlas Travaux |"), options, v -> true).valeur());
         assertEquals("FT-917/2026", valeur(IndexFieldType.TEXTE, "N° de facture", "N° de facture | FT-917/2026 |"));
     }
+
+    @Test
+    @DisplayName("Remarques MMED du 16/12 : jour de la semaine, mois mal écrit ou coupé par l'OCR, date en tête de la ligne suivante")
+    void datesEnLettresTolerantes() {
+        assertEquals("2015-01-26", LectureReperes.date("Le Lundi 26 Janvier 2015 à 10h00, il sera procédé"));
+        assertEquals("2015-01-26", LectureReperes.date("Le Lundi 26 Javier 2015 à 10h00"), "« Javier » : janvier à une lettre près");
+        assertEquals("2026-08-20", LectureReperes.date("20 ao t 2026"), "« août » coupé par l'extraction du texte");
+        assertEquals("2026-09-03", LectureReperes.date("3 septembe 2026"));
+        assertNull(LectureReperes.date("26 jxxyier 2015"), "trop loin de tout mois : rien");
+        assertNull(LectureReperes.mois("ma"), "trop court pour être deviné");
+        String avis = String.join("\n",
+                "AVIS D'APPEL D'OFFRES OUVERT N° 12/AOO/FICTIF/2026",
+                "SEANCE PUBLIQUE",
+                "",
+                "Le Mardi 3 Mars 2026 à 10h00, il sera procédé à l'ouverture des plis.");
+        assertEquals("2026-03-03", valeur(IndexFieldType.DATE, "Séance publique", avis));
+    }
+
+    @Test
+    @DisplayName("Repère spécial [année] : une année seule sur sa ligne, pour un index nombre ou texte")
+    void anneeSeuleSurSaLigne() {
+        String rc = String.join("\n",
+                "Appel d'offres ouvert N° 12/AOO/FICTIF/2026",
+                "AMÉNAGEMENT D'UN PARC URBAIN FICTIF",
+                "Règlement de la Consultation",
+                "", "", "", "",
+                "2026",
+                "SOMMAIRE ... 3");
+        assertEquals("2026", valeur(IndexFieldType.NOMBRE, "[année]", rc));
+        assertEquals("2026", valeur(IndexFieldType.TEXTE, "[Annee]", rc), "majuscules et accents indifférents");
+        assertNull(valeur(IndexFieldType.DATE, "[année]", rc), "une année seule n'est pas une date complète");
+        assertNull(valeur(IndexFieldType.NOMBRE, "[année]", "Exercice 2026 clos"), "l'année doit être SEULE sur sa ligne");
+    }
 }
