@@ -20,23 +20,34 @@
     </mat-form-field>
 
     <!-- Dossier de rangement (évolution du 14/12/2026 ; espace d'échange, D12) :
-         les dossiers du périmètre du type où l'on peut déposer. -->
+         les dossiers du périmètre du type où l'on peut déposer. Zone de recherche
+         (remarque MMED du 16/12/2026) : taper une partie du chemin filtre la liste. -->
     @if (typeChoisi(); as t) {
       <mat-form-field appearance="outline" class="full" subscriptSizing="dynamic">
         <mat-label>Dossier de rangement</mat-label>
-        <mat-select formControlName="noeudId" class="dossier-cible"
-                    [placeholder]="t.dossierId === null ? 'Choisissez le dossier' : (t.dossier ?? 'Dossier du type')">
-          @for (d of dossiersDepot(); track d.id) {
-            <mat-option [value]="d.id">{{ d.name }}</mat-option>
+        <mat-icon matPrefix svgIcon="search" class="ic-recherche"></mat-icon>
+        <input matInput class="dossier-cible" type="text" autocomplete="off"
+               [formControl]="rechercheDossier" [matAutocomplete]="listeDossiers"
+               [errorStateMatcher]="erreurDossier" (blur)="form.get('noeudId')?.markAsTouched()"
+               [placeholder]="t.dossierId === null ? 'Tapez le nom ou le n° du marché' : (t.dossier ?? 'Dossier du type')">
+        <mat-autocomplete #listeDossiers="matAutocomplete" class="liste-dossiers" [displayWith]="nomDossier"
+                          [autoActiveFirstOption]="true" (closed)="listeDossiersFermee()">
+          @for (d of dossiersFiltres(); track d.id) {
+            <mat-option [value]="d">{{ d.name }}</mat-option>
+          } @empty {
+            @if (dossiersDepot().length) {
+              <mat-option disabled class="aucun-dossier">Aucun dossier ne contient « {{ nomDossier(rechercheDossier.value) }} »</mat-option>
+            }
           }
-        </mat-select>
+        </mat-autocomplete>
         @if (form.get('noeudId')?.touched && form.get('noeudId')?.invalid) {
-          <mat-error>Choisissez le dossier où ranger le document</mat-error>
+          <mat-error>Choisissez dans la liste le dossier où ranger le document</mat-error>
         } @else if (!chargementDossiers() && t.dossierId !== undefined && !dossiersDepot().length) {
           <mat-hint>Aucun dossier où vous pouvez déposer ce type de document</mat-hint>
         } @else {
           <mat-hint>{{ t.dossierId === null ? 'Ce type vaut pour tous les dossiers : choisissez celui du document'
-                                             : 'Le dossier du type ou l’un de ses sous-dossiers' }}</mat-hint>
+                                             : 'Le dossier du type ou l’un de ses sous-dossiers' }}
+            @if (dossiersDepot().length > 1) { · {{ dossiersDepot().length }} dossiers, tapez pour chercher }</mat-hint>
         }
       </mat-form-field>
     }

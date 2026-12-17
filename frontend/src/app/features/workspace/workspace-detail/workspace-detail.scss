@@ -3,10 +3,12 @@
 
 .page { gap: 16px; }
 
-/* La liste des documents absorbe la hauteur restante et défile en interne :
-   sinon trois cartes empilées poussent la page entière au défilement, ce que
-   le reste de l'application évite partout ailleurs. */
-.page > .card-docs { flex: 1 1 auto; min-height: 180px; }
+/* La liste des documents absorbe la hauteur restante et défile en interne.
+   Plancher de hauteur (remarque MMED du 16/12/2026) : avec la fiche, la
+   conservation et les sous-dossiers au-dessus, elle tombait à une seule ligne
+   visible. Elle garde désormais la place d'une dizaine de documents ; si l'écran
+   est trop court, c'est la page qui défile pour la montrer en entier. */
+.page > .card-docs { flex: 1 1 auto; min-height: min(560px, calc(100vh - 140px)); }
 .card-docs > .table-wrap { flex: 1; min-height: 0; overflow: auto; }
 .tete-actions { display: flex; align-items: center; gap: 8px; }
 .etat { font-size: 13px; color: var(--ink-soft); padding: 10px 0; }

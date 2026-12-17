@@ -3,14 +3,15 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNativeDateAdapter } from '@angular/material/core';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { MatIconRegistry } from '@angular/material/icon';
-import { DomSanitizer } from '@angular/platform-browser';
+import { By, DomSanitizer } from '@angular/platform-browser';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { Subject } from 'rxjs';
 import { API_BASE } from '../../../core/api';
 import { GED_ICONS } from '../../../core/ged-icons';
 import { DossierDepot, SelectOption } from '../../type-document/type-document.model';
-import { DocumentUpload } from './document-upload';
+import { DocumentUpload, filtrerDossiers } from './document-upload';
 
 /**
  * Évolution du 14/12/2026 (demande 1) et ANO-F-016 : au dépôt, choix du
@@ -84,14 +85,14 @@ describe('DocumentUpload — dossier de rangement', () => {
   it('sans type choisi : pas encore de champ Dossier', () => {
     configurer(null);
     const f = ouvrir([{ id: 't1', name: 'Décompte', dossierId: 'n0', dossier: 'Marchés' }]);
-    expect(f.nativeElement.querySelector('mat-select.dossier-cible')).toBeNull();
+    expect(f.nativeElement.querySelector('input.dossier-cible')).toBeNull();
   });
 
   it('type rattaché à un dossier : ses sous-dossiers proposés, le dossier du type par défaut', () => {
     configurer(null);
     const f = ouvrir([{ id: 't1', name: 'Décompte', dossierId: 'n0', dossier: 'Marchés' }]);
     choisirType(f, 't1', MARCHES);
-    expect(f.nativeElement.querySelector('mat-select.dossier-cible')).toBeTruthy();
+    expect(f.nativeElement.querySelector('input.dossier-cible')).toBeTruthy();
     expect(f.componentInstance.dossiersDepot().map(d => d.id)).toEqual(['n0', 'n1', 'n2']);
     expect(f.componentInstance.form.value.noeudId).toBe('n0');
 
@@ -126,7 +127,7 @@ describe('DocumentUpload — dossier de rangement', () => {
     serveur.expectNone(r => r.method === 'POST' && r.url === `${API_BASE}/documents`);
     expect(c.form.get('noeudId')!.invalid).toBe(true);
     f.detectChanges();
-    expect(f.nativeElement.textContent).toContain('Choisissez le dossier où ranger le document');
+    expect(f.nativeElement.textContent).toContain('Choisissez dans la liste le dossier où ranger le document');
 
     c.form.patchValue({ noeudId: 'n2' });
     expect(deposer(f).get('noeudId')).toBe('n2');
@@ -158,5 +159,100 @@ describe('DocumentUpload — dossier de rangement', () => {
     choisirType(f, 't1', null);
     joindre(f);
     expect(deposer(f).get('noeudId')).toBeNull();
+  });
+  /* Remarque MMED du 16/12/2026 : avec des dizaines de marchés, le dossier se
+     cherche en tapant une partie de son chemin. */
+  describe('recherche du dossier', () => {
+    const NOMBREUX: DossierDepot[] = [
+      { id: 'n0', name: 'Marchés', dossierDuType: true },
+      { id: 'a', name: 'Marchés › 2024 › Marché 03-2024', dossierDuType: false },
+      { id: 'b', name: 'Marchés › 2025 › Marché 12-2025', dossierDuType: false },
+      { id: 'c', name: 'Marchés › 2025 › Marché 15-2025', dossierDuType: false },
+      { id: 'd', name: 'Marchés › 2026 › Marché 12-2026', dossierDuType: false },
+    ];
+
+    it('filtre sans accents ni majuscules, mots dans n’importe quel ordre', () => {
+      expect(filtrerDossiers(NOMBREUX, '').length).toBe(5);
+      expect(filtrerDossiers(NOMBREUX, '12-2025').map(d => d.id)).toEqual(['b']);
+      expect(filtrerDossiers(NOMBREUX, '2025 marche 12').map(d => d.id)).toEqual(['b']);
+      expect(filtrerDossiers(NOMBREUX, 'MARCHÉ 12').map(d => d.id)).toEqual(['b', 'd']);
+      expect(filtrerDossiers(NOMBREUX, '  2025  ').map(d => d.id)).toEqual(['b', 'c']);
+      expect(filtrerDossiers(NOMBREUX, '99-1999')).toEqual([]);
+    });
+
+    function taper(f: ComponentFixture<DocumentUpload>, texte: string): HTMLInputElement {
+      const zone = f.nativeElement.querySelector('input.dossier-cible') as HTMLInputElement;
+      zone.focus();
+      zone.dispatchEvent(new Event('focusin'));
+      zone.value = texte;
+      zone.dispatchEvent(new Event('input'));
+      f.detectChanges();
+      return zone;
+    }
+
+    const options = () => Array.from(document.querySelectorAll('mat-option')) as HTMLElement[];
+
+    it('taper une partie du chemin ne garde que les dossiers qui correspondent ; un clic choisit le dossier', async () => {
+      configurer(null);
+      const f = ouvrir([{ id: 'tg', name: 'Facture', dossierId: null, dossier: null }]);
+      choisirType(f, 'tg', NOMBREUX.slice(1));
+      await f.whenStable();
+      const c = f.componentInstance;
+      expect(c.form.value.noeudId).toBeNull();
+
+      const zone = taper(f, '12-2025');
+      expect(options().map(o => o.textContent!.trim())).toEqual(['Marchés › 2025 › Marché 12-2025']);
+      // Taper seul ne choisit rien.
+      expect(c.form.value.noeudId).toBeNull();
+
+      options()[0].click();
+      f.detectChanges();
+      await f.whenStable();
+      expect(c.form.value.noeudId).toBe('b');
+      expect(zone.value).toBe('Marchés › 2025 › Marché 12-2025');
+      joindre(f);
+      expect(deposer(f).get('noeudId')).toBe('b');
+    });
+
+    it('aucun dossier ne correspond : message, et le dossier déjà choisi est gardé', async () => {
+      configurer(null);
+      const f = ouvrir([{ id: 't1', name: 'Décompte', dossierId: 'n0', dossier: 'Marchés' }]);
+      choisirType(f, 't1', NOMBREUX);
+      await f.whenStable();
+      const c = f.componentInstance;
+      expect(c.form.value.noeudId).toBe('n0');
+      const zone = f.nativeElement.querySelector('input.dossier-cible') as HTMLInputElement;
+      expect(zone.value).toBe('Marchés');
+
+      taper(f, '99-1999');
+      expect(options().map(o => o.textContent!.trim())).toEqual(['Aucun dossier ne contient « 99-1999 »']);
+      expect(c.form.value.noeudId).toBe('n0');
+
+      // La liste se referme sans choix (Échap, Tab, clic ailleurs) : la zone revient au dossier choisi.
+      f.debugElement.query(By.directive(MatAutocompleteTrigger)).injector.get(MatAutocompleteTrigger).closePanel();
+      f.detectChanges();
+      await f.whenStable();
+      expect(zone.value).toBe('Marchés');
+      expect(c.form.value.noeudId).toBe('n0');
+    });
+
+    it('un dossier fixé par ailleurs (« Déposer ici ») s’affiche dans la zone', async () => {
+      configurer({ dossierId: 'c' });
+      const f = TestBed.createComponent(DocumentUpload);
+      f.detectChanges();
+      serveur.expectOne(r => r.url.endsWith('/type-documents/for-select'))
+        .flush([{ id: 't1', name: 'Décompte', dossierId: 'n0', dossier: 'Marchés' }]);
+      for (const r of serveur.match(() => true)) r.flush({ content: [], total: 0, page: 0, size: 0, totalPages: 0 });
+      f.detectChanges();
+      choisirType(f, 't1', NOMBREUX);
+      await f.whenStable();
+      const zone = f.nativeElement.querySelector('input.dossier-cible') as HTMLInputElement;
+      expect(zone.value).toBe('Marchés › 2025 › Marché 15-2025');
+
+      f.componentInstance.form.patchValue({ noeudId: 'a' });
+      f.detectChanges();
+      await f.whenStable();
+      expect(zone.value).toBe('Marchés › 2024 › Marché 03-2024');
+    });
   });
 });

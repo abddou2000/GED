@@ -4,6 +4,9 @@
 }
 .full { width: 100%; }
 
+/* Dossier de rangement : zone de recherche (remarque MMED du 16/12/2026) */
+.ic-recherche { width: 18px; height: 18px; font-size: 18px; margin: 0 2px 0 12px; color: var(--ink-soft); }
+
 .file-row {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
   padding: 12px 0 8px;

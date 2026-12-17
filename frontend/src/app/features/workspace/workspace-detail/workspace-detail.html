@@ -74,19 +74,18 @@
       </dl>
     </div>
 
-    <!-- ===== Conservation : archivage du dossier entier (D10) et export ZIP (§12.10) ===== -->
-    <app-cycle-dossier [dossierId]="w.id" [dossierNom]="w.name" [peutArchiver]="peut('ARCHIVER')"
-                       (change)="charger()"></app-cycle-dossier>
-
-    <!-- ===== Sous-dossiers ===== -->
-    <div class="card">
-      <div class="toolbar">
-        <div class="left">
-          <span class="tb-titre">Sous-dossiers</span>
-          <span class="tb-sub">{{ sousDossiers().length }}</span>
+    <!-- ===== Sous-dossiers =====
+         Masqué quand le dossier n'en a pas (remarque MMED du 16/12/2026) : la carte
+         vide repoussait la liste des documents hors de l'écran. « Sous-dossier »,
+         en tête de page, reste là pour en créer un. -->
+    @if (sousDossiers().length) {
+      <div class="card">
+        <div class="toolbar">
+          <div class="left">
+            <span class="tb-titre">Sous-dossiers</span>
+            <span class="tb-sub">{{ sousDossiers().length }}</span>
+          </div>
         </div>
-      </div>
-      @if (sousDossiers().length) {
         <ul class="sous-dossiers">
           @for (s of sousDossiers(); track s.id) {
             <li>
@@ -99,10 +98,8 @@
             </li>
           }
         </ul>
-      } @else {
-        <p class="etat">Aucun sous-dossier.</p>
-      }
-    </div>
+      </div>
+    }
 
     <!-- ===== Documents du dossier ===== -->
     <div class="card card-docs">
@@ -176,5 +173,11 @@
         </table>
       </div>
     </div>
+
+    <!-- ===== Conservation : archivage du dossier entier (D10) et export ZIP (§12.10) =====
+         Sous la liste des documents (remarque MMED du 16/12/2026) : action rare, la
+         liste passe avant. -->
+    <app-cycle-dossier [dossierId]="w.id" [dossierNom]="w.name" [peutArchiver]="peut('ARCHIVER')"
+                       (change)="charger()"></app-cycle-dossier>
   }
 </div>

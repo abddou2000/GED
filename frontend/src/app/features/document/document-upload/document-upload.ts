@@ -2,13 +2,15 @@ import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angula
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, of } from 'rxjs';
 import { catchError, switchMap } from 'rxjs/operators';
-import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 // Directives autonomes, pas le module : libellés français du calendrier (ANO-F-024).
 import { CHAMP_DATE } from '../../../core/calendrier-fr';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { MatAutocompleteModule } from '@angular/material/autocomplete';
+import { ErrorStateMatcher } from '@angular/material/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -45,6 +47,27 @@ interface ChampApercu extends Proposition {}
  */
 type DemandeApercu = { typeId: string; fichier: File } | null;
 
+/** Minuscules sans accents : « Marchés » se trouve en tapant « marches ». */
+function sansAccents(texte: string): string {
+  return texte.normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase();
+}
+
+/**
+ * Dossiers dont le chemin contient tous les mots tapés, dans n'importe quel
+ * ordre, sans tenir compte des accents ni des majuscules : « 12-2025 », « 2025
+ * marché 12 » ou « marche 12 » trouvent « Marchés › 2025 › Marché 12-2025 ».
+ * Texte vide : toute la liste (remarque MMED du 16/12/2026 : avec des dizaines de
+ * marchés, une liste à faire défiler ne suffit plus).
+ */
+export function filtrerDossiers(liste: DossierDepot[], texte: string): DossierDepot[] {
+  const mots = sansAccents(texte).split(/\s+/).filter(Boolean);
+  if (!mots.length) return liste;
+  return liste.filter(d => {
+    const chemin = sansAccents(d.name);
+    return mots.every(m => chemin.includes(m));
+  });
+}
+
 /**
  * Ouverture depuis un espace d'échange (D12, ANO-F-016) : les dossiers de
  * l'espace où ranger le document, et celui d'où l'on vient, proposé par défaut.
@@ -76,7 +99,8 @@ export interface DonneesDepot {
   selector: 'app-document-upload',
   imports: [
     ReactiveFormsModule, MatDialogModule, MatFormFieldModule, CHAMP_DATE, MatInputModule,
-    MatSelectModule, MatButtonModule, MatIconModule, MatTooltipModule, MatSlideToggleModule, MatCheckboxModule,
+    MatSelectModule, MatAutocompleteModule, MatButtonModule, MatIconModule, MatTooltipModule, MatSlideToggleModule,
+    MatCheckboxModule,
   ],
   templateUrl: './document-upload.html',
   styleUrl: './document-upload.scss',
@@ -98,6 +122,24 @@ export class DocumentUpload implements OnInit {
    */
   dossiersDepot = signal<DossierDepot[]>([]);
   chargementDossiers = signal(false);
+  /**
+   * Zone de recherche du « Dossier de rangement » (remarque MMED du 16/12/2026) :
+   * du texte pendant la frappe, le dossier choisi après un clic dans la liste.
+   * Le dossier envoyé au serveur reste `noeudId` : taper ne change rien tant
+   * qu'aucun dossier n'est choisi dans la liste.
+   */
+  protected readonly rechercheDossier = new FormControl<string | DossierDepot>('', { nonNullable: true });
+  private readonly filtreDossier = signal('');
+  protected readonly dossiersFiltres = computed(() => filtrerDossiers(this.dossiersDepot(), this.filtreDossier()));
+  /** Le champ de recherche s'affiche en erreur quand le dossier (`noeudId`) manque. */
+  protected readonly erreurDossier: ErrorStateMatcher = {
+    isErrorState: () => {
+      const c = this.form.get('noeudId');
+      return !!c && c.invalid && c.touched;
+    },
+  };
+  protected readonly nomDossier = (d: DossierDepot | string | null): string =>
+    typeof d === 'string' ? d : d?.name ?? '';
   private destroyRef = inject(DestroyRef);
 
   /** Types disponibles, avec leur plan — nécessaire pour prévenir quand il manque. */
@@ -179,6 +221,7 @@ export class DocumentUpload implements OnInit {
   ngOnInit(): void {
     this.brancherSortiesDialogue();
     this.brancherApercu();
+    this.brancherRechercheDossier();
     // Depuis un dossier : seulement les types qui valent pour ce dossier.
     this.typeService.forSelect(this.donnees?.dossierId ?? null).subscribe(l => this.types.set(l));
     /* Une page large plutôt qu'une pagination : le sélecteur doit proposer
@@ -243,6 +286,8 @@ export class DocumentUpload implements OnInit {
   private chargerDossiers(t: SelectOption | null): void {
     const champ = this.form.get('noeudId')!;
     this.dossiersDepot.set([]);
+    this.filtreDossier.set('');
+    this.rechercheDossier.setValue('', { emitEvent: false });
     champ.setValidators(t && t.dossierId === null ? Validators.required : null);
     champ.updateValueAndValidity({ emitEvent: false });
     if (!t) return;
@@ -259,6 +304,7 @@ export class DocumentUpload implements OnInit {
           ?? liste.find(d => d.dossierDuType)?.id
           ?? (liste.length === 1 ? liste[0].id : null);
         champ.setValue(choix, { emitEvent: false });
+        this.afficherDossier();
         /* Choix exigé aussi quand on ne peut pas déposer dans le dossier du type
            lui-même (droits posés sur un sous-dossier seulement) : sans choix, le
            serveur refuserait le dépôt dans le dossier du type. */
@@ -268,6 +314,38 @@ export class DocumentUpload implements OnInit {
       },
       error: () => { this.chargementDossiers.set(false); this.dossiersDepot.set([]); },
     });
+  }
+
+  /**
+   * Frappe : filtre la liste. Choix dans la liste : devient le dossier du dépôt.
+   * Un changement de `noeudId` venu d'ailleurs est reporté dans la zone.
+   */
+  private brancherRechercheDossier(): void {
+    this.rechercheDossier.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(v => {
+      if (v == null || typeof v === 'string') { this.filtreDossier.set(v ?? ''); return; }
+      this.filtreDossier.set('');
+      this.form.get('noeudId')!.setValue(v.id);
+    });
+    this.form.get('noeudId')!.valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.afficherDossier());
+  }
+
+  /** La zone montre le dossier choisi (ou rien), et la liste redevient complète. */
+  private afficherDossier(): void {
+    const id = this.form.get('noeudId')!.value as string | null;
+    const choisi = this.dossiersDepot().find(d => d.id === id);
+    if (this.rechercheDossier.value !== choisi) this.rechercheDossier.setValue(choisi ?? '', { emitEvent: false });
+    this.filtreDossier.set('');
+  }
+
+  /**
+   * Liste refermée sans choix (Échap, Tab, clic ailleurs) : la zone revient au
+   * dossier choisi, rien n'est perdu. Pas sur la perte du focus : elle précède le
+   * clic dans la liste, et rétablir la liste complète à ce moment déplacerait
+   * l'option visée sous la souris.
+   */
+  protected listeDossiersFermee(): void {
+    if (typeof this.rechercheDossier.value === 'string') this.afficherDossier();
   }
 
   /**
