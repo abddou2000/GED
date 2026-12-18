@@ -25,6 +25,16 @@ public class ProprietesLectureContenu {
     private boolean actif = false;
     /** Pages lues au plus, depuis la première : une page scannée coûte quelques secondes. */
     private int pagesMax = 3;
+    /**
+     * Dernières pages lues en plus des premières : la « Dernière page » d'un
+     * marché porte son numéro, son objet et son montant. 0 : premières pages seules.
+     */
+    private int pagesFin = 2;
+    /**
+     * Une page scannée dont la couche texte est invisible (texte reconnu par le
+     * scanner, souvent abîmé) est reconnue à nouveau par la GED.
+     */
+    private boolean relireCoucheCachee = true;
     /** Temps de lecture maximal d'un document ; au-delà, les pages déjà lues servent seules. */
     private Duration delaiMax = Duration.ofSeconds(25);
     /** Lectures simultanées sur cette instance (chacune occupe un cœur pendant l'OCR). */

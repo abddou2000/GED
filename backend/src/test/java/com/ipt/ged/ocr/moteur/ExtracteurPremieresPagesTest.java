@@ -139,4 +139,77 @@ class ExtracteurPremieresPagesTest {
                 () -> lire("pas un pdf".getBytes(StandardCharsets.UTF_8), FormatsReconnus.PDF, 3, plusTard()));
         assertEquals(EchecOcrException.Motif.FICHIER_CORROMPU, e.motif());
     }
+
+    @Test
+    @DisplayName("Premières et dernières pages : 2 premières + 2 dernières sur 7, pages du milieu vides à leur rang")
+    void dernieresPages() throws Exception {
+        byte[] pdf = Scans.pdf(List.of(NATIVE + "1", NATIVE + "2", NATIVE + "3", NATIVE + "4", NATIVE + "5",
+                NATIVE + "6", NATIVE + "7"));
+        ExtracteurDocumentOcr.PagesLues l = extracteur.pages(new ByteArrayInputStream(pdf), FormatsReconnus.PDF, "fra",
+                2, 2, plusTard(), false, false);
+        assertEquals(7, l.pages().size(), "la page 7 garde son rang");
+        assertTrue(l.pages().get(1).endsWith("page 2"));
+        assertEquals("", l.pages().get(2));
+        assertEquals("", l.pages().get(4));
+        assertTrue(l.pages().get(5).endsWith("page 6"));
+        assertTrue(l.pages().get(6).endsWith("page 7"));
+        assertTrue(l.tronque());
+        assertEquals(List.of(0, 1, 2, 5, 6, 3, 4), ExtracteurDocumentOcr.ordreDeLecture(7, 5, 2),
+                "trois premières, puis les dernières, puis le reste des premières");
+        assertEquals(List.of(0, 1), ExtracteurDocumentOcr.ordreDeLecture(2, 3, 2), "document court : chaque page une fois");
+    }
+
+    @Test
+    @DisplayName("Couche texte invisible d'un scanner : la page est reconnue à nouveau par la GED")
+    void coucheCachee() throws Exception {
+        byte[] pdf;
+        try (org.apache.pdfbox.pdmodel.PDDocument doc = new org.apache.pdfbox.pdmodel.PDDocument();
+             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+            org.apache.pdfbox.pdmodel.PDPage page = new org.apache.pdfbox.pdmodel.PDPage();
+            doc.addPage(page);
+            try (org.apache.pdfbox.pdmodel.PDPageContentStream cs = new org.apache.pdfbox.pdmodel.PDPageContentStream(doc, page)) {
+                cs.beginText();
+                cs.setFont(new org.apache.pdfbox.pdmodel.font.PDType1Font(
+                        org.apache.pdfbox.pdmodel.font.Standard14Fonts.FontName.HELVETICA), 12);
+                cs.setRenderingMode(org.apache.pdfbox.pdmodel.graphics.state.RenderingMode.NEITHER);
+                cs.newLineAtOffset(50, 700);
+                cs.showText("MARCHE NO O2[MF/26 texte reconnu par le scanner, abime par endroits");
+                cs.endText();
+            }
+            doc.save(out);
+            pdf = out.toByteArray();
+        }
+        ExtracteurDocumentOcr.PagesLues sans = extracteur.pages(new ByteArrayInputStream(pdf), FormatsReconnus.PDF, "fra",
+                3, 0, plusTard(), false, false);
+        assertTrue(sans.pages().get(0).contains("O2[MF/26"), "option coupée : la couche du scanner sert");
+        assertEquals(0, moteur.pages.get());
+        ExtracteurDocumentOcr.PagesLues avec = extracteur.pages(new ByteArrayInputStream(pdf), FormatsReconnus.PDF, "fra",
+                3, 0, plusTard(), false, true);
+        assertEquals(1, moteur.pages.get(), "page reconnue par le moteur de la GED");
+        assertEquals(TexteDocument.Provenance.OCR, avec.provenance());
+    }
+
+    @Test
+    @DisplayName("Cadres et filets effacés avant l'OCR ; les lettres restent")
+    void sansTraits() {
+        BufferedImage page = new BufferedImage(400, 300, BufferedImage.TYPE_BYTE_GRAY);
+        java.awt.Graphics2D g = page.createGraphics();
+        g.setColor(java.awt.Color.WHITE);
+        g.fillRect(0, 0, 400, 300);
+        g.setColor(java.awt.Color.BLACK);
+        g.fillRect(20, 100, 360, 4);     // filet horizontal du cadre
+        g.fillRect(20, 100, 4, 80);      // bord vertical du cadre
+        g.fillRect(200, 130, 3, 12);     // jambage d'une lettre
+        g.dispose();
+        BufferedImage nette = ExtracteurDocumentOcr.sansTraits(page);
+        assertEquals(255, nette.getRaster().getSample(200, 101, 0), "filet effacé");
+        assertEquals(255, nette.getRaster().getSample(21, 150, 0), "bord vertical effacé");
+        assertEquals(0, nette.getRaster().getSample(201, 135, 0), "lettre gardée");
+        BufferedImage blanche = new BufferedImage(50, 50, BufferedImage.TYPE_BYTE_GRAY);
+        java.awt.Graphics2D gb = blanche.createGraphics();
+        gb.setColor(java.awt.Color.WHITE);
+        gb.fillRect(0, 0, 50, 50);
+        gb.dispose();
+        assertSame(blanche, ExtracteurDocumentOcr.sansTraits(blanche), "sans trait : image rendue telle quelle");
+    }
 }

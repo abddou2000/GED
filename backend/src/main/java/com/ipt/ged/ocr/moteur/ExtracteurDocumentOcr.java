@@ -165,10 +165,27 @@ public class ExtracteurDocumentOcr {
      */
     public PagesLues premieresPages(InputStream contenu, String typeMime, String langue, int maxPages,
                                     Instant echeance, boolean contreLecture) throws EchecOcrException {
+        return pages(contenu, typeMime, langue, maxPages, 0, echeance, contreLecture, false);
+    }
+
+    /**
+     * Idem, avec aussi les {@code pagesFin} dernières pages d'un PDF (la
+     * « Dernière page » d'un marché porte son numéro, son objet et son montant) ;
+     * une page sautée entre les deux reste dans la liste, vide, pour que chaque
+     * page garde son numéro. Avec {@code relireCoucheCachee}, une page scannée
+     * dont la couche texte est invisible (texte reconnu par le scanner) est
+     * reconnue à nouveau par la GED.
+     */
+    public PagesLues pages(InputStream contenu, String typeMime, String langue, int maxPages, int pagesFin,
+                           Instant echeance, boolean contreLecture, boolean relireCoucheCachee)
+            throws EchecOcrException {
         String type = typeMime == null ? "" : typeMime.toLowerCase(Locale.ROOT);
         int plafond = Math.max(1, maxPages);
         try {
-            if (PDF.equals(type)) return pdfPremieresPages(contenu, langue, plafond, echeance, contreLecture);
+            if (PDF.equals(type)) {
+                return pdfPremieresPages(contenu, langue, plafond, Math.max(0, pagesFin), echeance, contreLecture,
+                        relireCoucheCachee);
+            }
             if (IMAGES.contains(type)) {
                 return imagesPremieresPages(contenu.readAllBytes(), langue, plafond, echeance, contreLecture);
             }
@@ -188,8 +205,22 @@ public class ExtracteurDocumentOcr {
         return dpi * 3 / 2;
     }
 
-    private PagesLues pdfPremieresPages(InputStream contenu, String langue, int plafond, Instant echeance,
-                                        boolean contreLecture) throws Exception {
+    /**
+     * Ordre de lecture : les trois premières pages, puis les dernières, puis le
+     * reste des premières ; l'échéance coupe la fin de cette liste.
+     */
+    static List<Integer> ordreDeLecture(int total, int plafond, int pagesFin) {
+        int aLire = Math.min(total, plafond);
+        java.util.LinkedHashSet<Integer> ordre = new java.util.LinkedHashSet<>();
+        for (int i = 0; i < Math.min(aLire, 3); i++) ordre.add(i);
+        for (int i = Math.max(aLire, total - pagesFin); i < total; i++) ordre.add(i);
+        for (int i = 3; i < aLire; i++) ordre.add(i);
+        return new ArrayList<>(ordre);
+    }
+
+    private PagesLues pdfPremieresPages(InputStream contenu, String langue, int plafond, int pagesFin,
+                                        Instant echeance, boolean contreLecture, boolean relireCoucheCachee)
+            throws Exception {
         PDDocument doc;
         try {
             doc = Loader.loadPDF(new RandomAccessReadBuffer(contenu), "", null, null,
@@ -201,42 +232,52 @@ public class ExtracteurDocumentOcr {
         }
         try (doc) {
             int total = doc.getNumberOfPages();
-            int aLire = Math.min(total, plafond);
-            PDFTextStripper stripper = new TexteSansGlyphesMuets();
+            List<Integer> ordre = ordreDeLecture(total, plafond, pagesFin);
+            TexteSansGlyphesMuets stripper = new TexteSansGlyphesMuets();
             stripper.setSortByPosition(true);
             PDFRenderer rendu = new PDFRenderer(doc);
-            List<String> pages = new ArrayList<>(), contre = new ArrayList<>();
+            java.util.Map<Integer, String> lues = new java.util.TreeMap<>(), relues = new java.util.HashMap<>();
             int natives = 0, ocr = 0;
             boolean interrompu = false;
-            for (int i = 0; i < aLire; i++) {
+            for (int i : ordre) {
                 stripper.setStartPage(i + 1);
                 stripper.setEndPage(i + 1);
+                stripper.nouvellePage();
                 String page = stripper.getText(doc);
                 String relue = null;
-                if (page != null && caracteresUtiles(page) >= seuilCaracteresParPage) {
+                if (page != null && caracteresUtiles(page) >= seuilCaracteresParPage
+                        && !(relireCoucheCachee && stripper.coucheCachee())) {
                     natives++;
                 } else {
                     Duration reste = Duration.between(Instant.now(), echeance);
                     if (reste.isNegative() || reste.isZero()) { interrompu = true; break; }
                     try {
-                        BufferedImage image = rendu.renderImageWithDPI(i, dpi, ImageType.GRAY);
+                        BufferedImage image = sansTraits(rendu.renderImageWithDPI(i, dpi, ImageType.GRAY));
                         page = moteur.reconnaitre(png(image), langue, plusCourt(reste, delaiParPage));
                     } catch (EchecOcrException e) {
-                        if (pages.isEmpty()) throw e;
+                        if (lues.isEmpty()) throw e;
                         interrompu = true;
                         break;
                     }
                     ocr++;
                     int index = i;
-                    if (contreLecture) relue = contreLecture(() -> png(rendu.renderImageWithDPI(
-                            index, dpiContreLecture(), ImageType.GRAY)), langue, echeance);
+                    if (contreLecture) relue = contreLecture(() -> png(sansTraits(rendu.renderImageWithDPI(
+                            index, dpiContreLecture(), ImageType.GRAY))), langue, echeance);
                 }
-                pages.add(nettoyer(new StringBuilder(page == null ? "" : page)));
-                contre.add(relue);
+                lues.put(i, nettoyer(new StringBuilder(page == null ? "" : page)));
+                relues.put(i, relue);
+            }
+            // Pages à leur rang : une page non lue entre les premières et les dernières reste vide.
+            int derniere = lues.isEmpty() ? -1 : ((java.util.TreeMap<Integer, String>) lues).lastKey();
+            List<String> pages = new ArrayList<>(), contre = new ArrayList<>();
+            for (int i = 0; i <= derniere; i++) {
+                pages.add(lues.getOrDefault(i, ""));
+                contre.add(relues.get(i));
             }
             TexteDocument.Provenance p = ocr == 0 ? TexteDocument.Provenance.COUCHE_TEXTE
                     : natives == 0 ? TexteDocument.Provenance.OCR : TexteDocument.Provenance.MIXTE;
-            return new PagesLues(pages, total, true, p, interrompu || total > aLire, contreLecture ? contre : null);
+            return new PagesLues(pages, total, true, p, interrompu || lues.size() < total,
+                    contreLecture ? contre : null);
         }
     }
 
@@ -308,6 +349,61 @@ public class ExtracteurDocumentOcr {
     }
 
     /** Image agrandie une fois et demie (contre-lecture d'une image déposée telle quelle). */
+    /**
+     * Page sans ses longs traits : cadres et filets de tableau effacés avant la
+     * reconnaissance. Un trait épais collé à une ligne de texte la fait écarter
+     * par l'OCR avec lui (objet encadré d'une page de garde de marché). Un trait
+     * est une suite de points sombres plus longue que le tiers de la largeur
+     * (horizontal) ou que le seizième de la hauteur (vertical) ; une lettre n'en
+     * a pas d'aussi longue.
+     */
+    static BufferedImage sansTraits(BufferedImage source) {
+        int l = source.getWidth(), h = source.getHeight();
+        BufferedImage page = new BufferedImage(l, h, BufferedImage.TYPE_BYTE_GRAY);
+        java.awt.Graphics2D g = page.createGraphics();
+        try {
+            g.drawImage(source, 0, 0, null);
+        } finally {
+            g.dispose();
+        }
+        java.awt.image.WritableRaster r = page.getRaster();
+        int[] gris = r.getPixels(0, 0, l, h, (int[]) null);
+        boolean[] effacer = new boolean[l * h];
+        int minH = Math.max(40, l / 3), minV = Math.max(40, h / 16);
+        for (int y = 0; y < h; y++) {
+            int debut = -1;
+            for (int x = 0; x <= l; x++) {
+                boolean sombre = x < l && gris[y * l + x] < SEUIL_SOMBRE;
+                if (sombre && debut < 0) debut = x;
+                if (!sombre && debut >= 0) {
+                    if (x - debut >= minH) for (int i = debut; i < x; i++) effacer[y * l + i] = true;
+                    debut = -1;
+                }
+            }
+        }
+        for (int x = 0; x < l; x++) {
+            int debut = -1;
+            for (int y = 0; y <= h; y++) {
+                boolean sombre = y < h && gris[y * l + x] < SEUIL_SOMBRE;
+                if (sombre && debut < 0) debut = y;
+                if (!sombre && debut >= 0) {
+                    if (y - debut >= minV) for (int i = debut; i < y; i++) effacer[i * l + x] = true;
+                    debut = -1;
+                }
+            }
+        }
+        boolean change = false;
+        for (int i = 0; i < effacer.length; i++) {
+            if (effacer[i]) { gris[i] = 255; change = true; }
+        }
+        if (!change) return source;
+        r.setPixels(0, 0, l, h, gris);
+        return page;
+    }
+
+    /** Niveau de gris sous lequel un point est sombre (trait ou encre). */
+    private static final int SEUIL_SOMBRE = 128;
+
     private static BufferedImage agrandie(BufferedImage source) {
         int l = Math.max(1, source.getWidth() * 3 / 2), h = Math.max(1, source.getHeight() * 3 / 2);
         BufferedImage grande = new BufferedImage(l, h, BufferedImage.TYPE_BYTE_GRAY);
@@ -334,6 +430,32 @@ public class ExtracteurDocumentOcr {
         /** Fin de la lettre qui porte l'accent final du dernier mot écrit ; NaN sinon. */
         private float finLettreAccentuee = Float.NaN;
         private boolean blancEnAttente;
+        /** Glyphes de la page en cours : écrits invisibles (couche OCR d'un scanner) ou visibles. */
+        private int invisibles, visibles;
+
+        @Override
+        protected void processTextPosition(org.apache.pdfbox.text.TextPosition texte) {
+            if (getGraphicsState().getTextState().getRenderingMode()
+                    == org.apache.pdfbox.pdmodel.graphics.state.RenderingMode.NEITHER) {
+                invisibles++;
+            } else {
+                visibles++;
+            }
+            super.processTextPosition(texte);
+        }
+
+        void nouvellePage() {
+            invisibles = 0;
+            visibles = 0;
+        }
+
+        /**
+         * La page n'a qu'une couche texte invisible posée sur une image : le texte
+         * reconnu par le scanner, souvent abîmé (« MARCHE NO O4[MF/26 »).
+         */
+        boolean coucheCachee() {
+            return invisibles > 0 && invisibles >= 4 * visibles;
+        }
 
         @Override
         protected void writeString(String texte, List<org.apache.pdfbox.text.TextPosition> positions)

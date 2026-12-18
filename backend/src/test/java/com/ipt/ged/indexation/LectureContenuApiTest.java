@@ -207,15 +207,24 @@ class LectureContenuApiTest {
     }
 
     @Test
-    @DisplayName("Lecture bornée aux premières pages : le reste du document n'est pas lu, et l'écran le sait")
+    @DisplayName("Lecture bornée aux premières et aux dernières pages : le milieu n'est pas lu, et l'écran le sait")
     void premieresPagesSeulement() throws Exception {
         List<List<String>> pages = new java.util.ArrayList<>();
-        for (int i = 1; i <= 4; i++) pages.add(List.of("Page " + i + " sans repère, texte de remplissage suffisant."));
-        pages.add(List.of("Marché n° 99/2099"));
+        for (int i = 1; i <= 7; i++) {
+            pages.add(List.of(i == 5 ? "Marché n° 99/2099, page 5 du document de démonstration."
+                    : "Page " + i + " sans repère, texte de remplissage suffisant."));
+        }
         JsonNode a = apercu("SCAN_0008.pdf", pdf(pages));
-        assertNotEquals("DOCUMENT", champ(a, "N° de marché").get("source").asText(), "page 5 non lue (plafond : 3)");
-        assertTrue(a.get("lectureDocument").asText().contains("3 premières pages sur 5"),
+        assertNotEquals("DOCUMENT", champ(a, "N° de marché").get("source").asText(),
+                "page 5 non lue (3 premières et 2 dernières sur 7)");
+        assertTrue(a.get("lectureDocument").asText().contains("3 premières pages et aux 2 dernières sur 7"),
                 a.get("lectureDocument").asText());
+
+        List<List<String>> fin = new java.util.ArrayList<>();
+        for (int i = 1; i <= 6; i++) fin.add(List.of("Page " + i + " sans repère, texte de remplissage suffisant."));
+        fin.add(List.of("Dernière page : Marché n° 98/2099, texte de remplissage suffisant."));
+        assertEquals("98/2099", champ(apercu("SCAN_0009.pdf", pdf(fin)), "N° de marché").get("valeurProposee").asText(),
+                "la dernière page est lue");
     }
 
     @Test

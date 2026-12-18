@@ -87,6 +87,17 @@ public class LectureContenuDepot {
         return Math.max(1, proprietes.getPagesMax());
     }
 
+    /** « Lecture limitée aux 3 premières pages et aux 2 dernières sur 30. » */
+    static String detailLecture(ExtracteurDocumentOcr.PagesLues lues) {
+        int premieres = 0;
+        while (premieres < lues.pages().size() && !lues.pages().get(premieres).isEmpty()) premieres++;
+        long dernieres = lues.pages().size() == lues.nbPagesDocument()
+                ? lues.pages().subList(premieres, lues.pages().size()).stream().filter(p -> !p.isEmpty()).count() : 0;
+        return "Lecture limitée aux " + premieres + " premières pages"
+                + (dernieres > 0 ? " et " + (dernieres == 1 ? "à la dernière" : "aux " + dernieres + " dernières") : "")
+                + " sur " + lues.nbPagesDocument() + ".";
+    }
+
     /**
      * Contrôle puis lit le fichier.
      *
@@ -117,12 +128,11 @@ public class LectureContenuDepot {
                     + "Les valeurs viennent du nom du fichier.");
         }
         try (InputStream contenu = fichier.getInputStream()) {
-            ExtracteurDocumentOcr.PagesLues lues = extracteur.premieresPages(contenu, typeMime,
-                    langues.pour(type.getCode()), pagesMax(), Instant.now().plus(proprietes.getDelaiMax()),
-                    proprietes.isContreLecture());
-            String detail = lues.tronque() && lues.pagine()
-                    ? "Lecture limitée aux " + lues.pages().size() + " premières pages sur " + lues.nbPagesDocument() + "."
-                    : null;
+            ExtracteurDocumentOcr.PagesLues lues = extracteur.pages(contenu, typeMime,
+                    langues.pour(type.getCode()), pagesMax(), Math.max(0, proprietes.getPagesFin()),
+                    Instant.now().plus(proprietes.getDelaiMax()), proprietes.isContreLecture(),
+                    proprietes.isRelireCoucheCachee());
+            String detail = lues.tronque() && lues.pagine() ? detailLecture(lues) : null;
             return new ContenuLu(lues.pages(), lues.pagine(), lues.provenance().name(), detail, lues.contreLectures());
         } catch (EchecOcrException e) {
             log.info("Lecture au dépôt impossible ({}) : {}", e.motif(), e.getMessage());

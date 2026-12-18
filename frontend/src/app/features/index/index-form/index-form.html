@@ -75,8 +75,10 @@
                (matChipInputTokenEnd)="ajouterRepere($event)" />
       </mat-chip-grid>
       <mat-hint>La GED lit la valeur qui suit l'un de ces repères dans le texte du document (PDF ou OCR) ;
-        rien de lu : le champ reste vide. Repère spécial « [année] » : une année seule sur sa ligne (« 2014 »).
-        Facultatif : sans repère, la valeur vient du nom du fichier.</mat-hint>
+        rien de lu : le champ reste vide. « [dessous] » en fin de repère : valeur lue sous sa ligne
+        (« Marché N° [dessous] » : l'objet sous le numéro de la page de garde). Un seul mot suivi de « : »
+        (« Objet : ») : seulement s'il est suivi de deux-points dans la pièce. Repère spécial « [année] » :
+        une année seule sur sa ligne (« 2014 »). Facultatif : sans repère, la valeur vient du nom du fichier.</mat-hint>
     </mat-form-field>
 
     <mat-form-field appearance="outline" class="full">

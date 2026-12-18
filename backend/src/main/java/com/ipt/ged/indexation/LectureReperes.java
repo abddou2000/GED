@@ -89,7 +89,20 @@ public final class LectureReperes {
             String contre = contreLectures.get(lue.page() - 1);
             if (contre == null) return new LectureVerifiee(lue, false);
             ValeurLue relue = chercher(nature, ceRepere, List.of(contre), options, acceptee);
-            if (relue != null) return new LectureVerifiee(lue, !replie(relue.valeur()).equals(replie(lue.valeur())));
+            if (relue != null) {
+                String a = replie(lue.valeur()), b = replie(relue.valeur());
+                if (a.equals(b)) return new LectureVerifiee(lue, false);
+                if (nature == IndexFieldType.TEXTE) {
+                    // Numéro : « 07/AO0/MF/25 » et « 07/AO/MF/25 » ne diffèrent que par des O
+                    // collés aux lettres ; les chiffres sont les mêmes.
+                    if (sansOLettres(a).equals(sansOLettres(b))) return new LectureVerifiee(lue, false);
+                    // Texte sur plusieurs lignes : la lecture plus fine a lu une ligne de plus.
+                    if (b.length() > a.length() && b.startsWith(a) && a.length() >= 12) {
+                        return new LectureVerifiee(new ValeurLue(relue.valeur(), lue.page()), false);
+                    }
+                }
+                return new LectureVerifiee(lue, true);
+            }
             return new LectureVerifiee(lue, !seRetrouve(nature, lue.valeur(), contre));
         }
         return new LectureVerifiee(null, false);
@@ -117,6 +130,11 @@ public final class LectureReperes {
         };
     }
 
+    /** Forme repliée sans les 0 (O) collés à une lettre : « 07a00mm25 » et « 07a0mm25 » s'équivalent. */
+    private static String sansOLettres(String replie) {
+        return replie.replaceAll("(?<=[a-z])0+|0+(?=[a-z])", "");
+    }
+
     /** Lettre o seule collée à un chiffre (« 2 446 o47 ») : un zéro mal lu ; pas le o d'un mot (« 15 octobre »). */
     private static final Pattern O_CHIFFRE = Pattern.compile(
             "(?<![a-z])o(?=[\\s.,]?\\d)|(?<=\\d[\\s.,]?)o(?![a-z])");
@@ -139,21 +157,28 @@ public final class LectureReperes {
     private static final Pattern PONCTUATION_FINALE = Pattern.compile("[\\s.,;:)\\]\\[|¦>»\"”]+$");
     private static final Pattern GUILLEMETS_EN_TETE = Pattern.compile("^[\\s«<\"“]+");
     private static final Pattern MARQUE_NUMERO = Pattern.compile(
-            "(?:\\bn\\s*°|\\bno\\.?|\\bnum(?:ero)?\\.?|\\bref(?:erence)?\\.?|\\bn\\s*°\\s*de\\s+ref(?:erence)?\\.?)$");
+            "(?:\\bn\\s*°|\\bno\\.?|\\bnum(?:ero)?\\.?|\\bref(?:erence)?\\.?|\\bn\\s*°\\s*de\\s+ref(?:erence)?\\.?|رقم)$");
 
     private static final Pattern DATE_JJ_MM_AAAA = Pattern.compile(
             "^(\\d{1,2})\\s*[/.\\-]\\s*(\\d{1,2})\\s*[/.\\-]\\s*(\\d{4})(?!\\d)");
     private static final Pattern DATE_AAAA_MM_JJ = Pattern.compile("^(\\d{4})[/.\\-](\\d{1,2})[/.\\-](\\d{1,2})(?!\\d)");
     private static final Pattern DATE_EN_LETTRES = Pattern.compile(
-            "^(?:le\\s+)?(?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\\s+)?(\\d{1,2})(?:er)?\\s+"
-                    + "([a-z]{2,9}(?:\\s[a-z]{1,6})?)\\s+(\\d{4})(?!\\d)");
+            "^(?:le\\s+)?(?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|[\\u0621-\\u064A]{4,9})\\s+)?"
+                    + "(\\d{1,2})(?:er)?\\s+"
+                    + "([a-z]{2,9}(?:\\s[a-z]{1,6})?|[\\u0621-\\u064A]{3,7})\\s+(\\d{4})(?!\\d)");
     /** Repère spécial : une année seule sur sa ligne. */
     static final String REPERE_ANNEE = "[année]";
     private static final Pattern ANNEE_SEULE = Pattern.compile("^\\s*((?:19|20)\\d{2})[\\s.,;:]*$");
     private static final Map<String, Integer> MOIS = Map.ofEntries(
             Map.entry("janvier", 1), Map.entry("fevrier", 2), Map.entry("mars", 3), Map.entry("avril", 4),
             Map.entry("mai", 5), Map.entry("juin", 6), Map.entry("juillet", 7), Map.entry("aout", 8),
-            Map.entry("septembre", 9), Map.entry("octobre", 10), Map.entry("novembre", 11), Map.entry("decembre", 12));
+            Map.entry("septembre", 9), Map.entry("octobre", 10), Map.entry("novembre", 11), Map.entry("decembre", 12),
+            // Mois en arabe, noms du Maroc et du Machrek, hamza retirée comme le fait la comparaison.
+            Map.entry("يناير", 1), Map.entry("فبراير", 2), Map.entry("مارس", 3), Map.entry("ابريل", 4),
+            Map.entry("ماي", 5), Map.entry("مايو", 5), Map.entry("يونيو", 6), Map.entry("يونيه", 6),
+            Map.entry("يوليوز", 7), Map.entry("يوليو", 7), Map.entry("غشت", 8), Map.entry("اغسطس", 8),
+            Map.entry("شتنبر", 9), Map.entry("سبتمبر", 9), Map.entry("اكتوبر", 10), Map.entry("نونبر", 11),
+            Map.entry("نوفمبر", 11), Map.entry("دجنبر", 12), Map.entry("ديسمبر", 12));
 
     /**
      * Nombre en tête : milliers groupés par des espaces (« 184 500,00 »), par des
@@ -233,9 +258,11 @@ public final class LectureReperes {
                 if (annee != null) return annee;
                 continue;
             }
-            Pattern motif = motifDuRepere(repere);
+            boolean dessous = estRepereDessous(repere);
+            String libelle = dessous ? sansMarqueDessous(repere) : repere;
+            Pattern motif = motifDuRepere(libelle);
             if (motif == null) continue;
-            boolean numero = MARQUE_NUMERO.matcher(versCle(repere)).find();
+            boolean numero = MARQUE_NUMERO.matcher(versCle(libelle)).find();
             for (int p = 0; p < pages.size(); p++) {
                 // Page entière : un repère peut courir sur deux lignes. Le texte
                 // comparable a la même longueur, ses positions valent dans la page.
@@ -248,7 +275,12 @@ public final class LectureReperes {
                             .replaceFirst("");
                     String apres = SEPARATEURS_EN_TETE.matcher(reste).replaceFirst("");
                     String valeur;
-                    if (!suite.isBlank()) {
+                    if (dessous) {
+                        // « Préfixe [dessous] » : la valeur est sous la ligne du préfixe,
+                        // le reste de cette ligne est ignoré (numéro de la page de garde).
+                        valeur = suite.isBlank() || seuleSurLaLigne(IndexFieldType.TEXTE, suite, true)
+                                ? sous(nature, reste, options) : null;
+                    } else if (!suite.isBlank()) {
                         valeur = lire(nature, suite, apres, options, numero);
                     } else {
                         String suivante = ligneSuivante(reste);
@@ -307,6 +339,9 @@ public final class LectureReperes {
     static Pattern motifDuRepere(String repere) {
         String cle = versCle(repere).replaceAll("[\\s:]+$", "").strip();
         if (cle.isEmpty()) return null;
+        // Un seul mot suivi de deux-points (« Objet : ») : un libellé, pas le mot pris
+        // dans un titre (« OBJET DU MARCHE ») ou un en-tête de tableau (« Réf. et objet »).
+        boolean libelleSeul = versCle(repere).endsWith(":") && !cle.contains(" ");
         StringBuilder rx = new StringBuilder("(?<![\\p{L}\\p{N}])");
         String[] mots = cle.split("\\s+");
         for (int i = 0; i < mots.length; i++) {
@@ -324,6 +359,7 @@ public final class LectureReperes {
         }
         char fin = cle.charAt(cle.length() - 1);
         if (Character.isLetterOrDigit(fin)) rx.append("(?![\\p{L}])");
+        if (libelleSeul) rx.append("(?=[ \\t]*[:;])");
         return Pattern.compile(rx.toString());
     }
 
@@ -339,8 +375,11 @@ public final class LectureReperes {
      * AVANT la recherche : la valeur lue en garde le bénéfice.
      */
     static String compatible(String s) {
-        return s == null ? "" : Normalizer.normalize(s, Normalizer.Form.NFKC);
+        // Marques de sens d'écriture posées par l'OCR autour d'un texte arabe : retirées.
+        return s == null ? "" : BIDI.matcher(Normalizer.normalize(s, Normalizer.Form.NFKC)).replaceAll("");
     }
+
+    private static final Pattern BIDI = Pattern.compile("[\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069\\u061C]");
 
     /**
      * Texte comparable, <b>de même longueur</b> que l'original (les positions
@@ -399,6 +438,103 @@ public final class LectureReperes {
         };
     }
 
+    /* ---------------- valeur sous le préfixe, texte sur plusieurs lignes ---------------- */
+
+    /** Marque d'un repère dont la valeur est SOUS sa ligne : « MARCHE N° [dessous] ». */
+    static final String MARQUE_DESSOUS = "[dessous]";
+
+    static boolean estRepereDessous(String repere) {
+        return repere != null && versCle(repere).endsWith(MARQUE_DESSOUS);
+    }
+
+    private static String sansMarqueDessous(String repere) {
+        String r = repere.strip();
+        int i = r.toLowerCase(java.util.Locale.ROOT).lastIndexOf("[dessous]");
+        return i < 0 ? r : r.substring(0, i).strip();
+    }
+
+    /**
+     * Valeur placée sous la ligne du préfixe (page de garde d'un marché :
+     * « MARCHE N° 04/MF/26 » puis l'objet sur une à quatre lignes, puis
+     * « PROVINCE DE DEMO »). Texte : les lignes qui suivent, jusqu'à une ligne
+     * d'arrêt ; autre nature : la première ligne non vide.
+     */
+    static String sous(IndexFieldType nature, String reste, List<String> options) {
+        String[] lignes = reste.split("\n", -1);
+        int i = 1;
+        // Lignes vides et débris de numérisation (moins de quatre lettres : « es », « * ») sautés.
+        while (i < lignes.length && i <= 4 && lignes[i].codePoints().filter(Character::isLetter).count() < 4) i++;
+        if (i >= lignes.length || lignes[i].isBlank()) return null;
+        String premiere = SEPARATEURS_EN_TETE.matcher(lignes[i]).replaceFirst("").strip();
+        if (nature != IndexFieldType.TEXTE) return lire(nature, premiere, premiere, options, false);
+        // Sous un numéro de page de garde : un titre en majuscules, pas la suite d'une
+        // phrase (« MED/2025 est réceptionnée… ») ni la ligne du numéro elle-même.
+        if (ligneDArret(premiere) || !enMajuscules(premiere)
+                || premierMot(premiere).chars().anyMatch(Character::isDigit)) return null;
+        StringBuilder suite = new StringBuilder();
+        for (int j = i + 1; j < lignes.length; j++) suite.append(lignes[j]).append('\n');
+        return texteSurLignes(premiere, suite.toString(), true);
+    }
+
+    /**
+     * Texte libre qui continue sur les lignes suivantes : l'objet d'un marché
+     * (« ENTRETIEN DES ESPACES VERTS ET DES » / « ALLEES DU PARC
+     * FICTIF DES DUNES »). Une ligne en majuscules continue une valeur en
+     * majuscules ; une ligne qui commence par une minuscule continue une phrase
+     * jusqu'à son point. Arrêt : ligne vide, colonne (grand blanc), libellé
+     * (« Montant du marché : »), titre ou ligne d'arrêt (« PROVINCE DE DEMO »,
+     * « ARTICLE 2 », année seule), quatre lignes au plus.
+     */
+    static String texteSurLignes(String premiere, String suivantes, boolean sousPrefixe) {
+        String t = texte(premiere);
+        if (t == null) return null;
+        boolean coupee = GRAND_BLANC.matcher(premiere.strip()).find()
+                || CLAUSE.matcher(comparable(compatible(premiere))).find();
+        if (coupee || t.endsWith(".") || suivantes == null) return t;
+        boolean majuscules = enMajuscules(t);
+        StringBuilder v = new StringBuilder(t);
+        String[] lignes = suivantes.split("\n", -1);
+        int ajoutees = 0;
+        for (int i = sousPrefixe ? 0 : 1; i < lignes.length && ajoutees < 4; i++) {
+            // Débris en tête de ligne (trait de cadre « | », « ° », « ; ») retirés.
+            String l = DEBRIS_EN_TETE.matcher(lignes[i].strip()).replaceFirst("");
+            if (l.isEmpty() || GRAND_BLANC.matcher(l).find() || ligneDArret(l)) break;
+            if (majuscules) {
+                if (!enMajuscules(l)) break;
+            } else if (!Character.isLowerCase(l.codePointAt(0))) {
+                break;
+            }
+            int point = majuscules ? -1 : l.indexOf('.');
+            v.append(' ').append(point >= 0 ? l.substring(0, point) : l);
+            ajoutees++;
+            if (point >= 0) break;
+        }
+        String r = texte(v.toString());
+        return r == null ? t : r;
+    }
+
+    private static final Pattern DEBRIS_EN_TETE = Pattern.compile("^[^\\p{L}\\p{N}«\"“'’(]+");
+
+    /** Lettres majuscules à 80 % au moins (quatre lettres au moins). */
+    private static boolean enMajuscules(String s) {
+        long lettres = s.codePoints().filter(Character::isLetter).count();
+        long maj = s.codePoints().filter(Character::isUpperCase).count();
+        return lettres >= 4 && maj * 5 >= lettres * 4;
+    }
+
+    /** Ligne qui n'appartient pas à une valeur : titre, libellé, province, année seule. */
+    private static final Pattern ARRET = Pattern.compile(
+            "^(?:[-–—\\s]*province\\b|article\\b|chapitre\\b|sommaire\\b|montant\\b|derniere page|page\\s*\\d"
+            + "|reglement de (?:la )?consultation|cahier des|marche\\s*n|appel d.offres|n\\s*°|\\(?\\s*cps\\b|\\(?\\s*rc\\b"
+            + "|(?:19|20)\\d{2}\\s*$|\\d{1,2}\\s*/\\s*\\d{1,3}\\s*$)");
+
+    private static boolean ligneDArret(String ligne) {
+        String c = comparable(compatible(ligne)).strip();
+        if (ARRET.matcher(c).find()) return true;
+        int deuxPoints = c.indexOf(':');
+        return deuxPoints > 0 && deuxPoints < 40;
+    }
+
     /** « Cent Mille Dirhams (100.000,00 DH) » : les chiffres entre parenthèses, si aucun chiffre ne les précède. */
     static String nombreEntreParentheses(String apres) {
         Matcher m = NOMBRE_ENTRE_PARENTHESES.matcher(apres == null ? "" : apres);
@@ -408,7 +544,9 @@ public final class LectureReperes {
     /** Texte entre guillemets, jusqu'au guillemet fermant (lignes jointes) ; sinon {@link #texte}. */
     static String citationOuTexte(String s, String apres) {
         String cite = citation(s, apres);
-        return cite != null ? cite : texte(s);
+        if (cite != null) return cite;
+        int finLigne = apres == null ? -1 : apres.indexOf('\n');
+        return texteSurLignes(s, finLigne < 0 ? null : apres.substring(finLigne + 1), true);
     }
 
     /** Citation ouverte en tête de {@code s} et fermée dans {@code apres}, sinon {@code null}. */
@@ -449,8 +587,11 @@ public final class LectureReperes {
             }
             case TEXTE -> {
                 if (!numero) yield false;
+                // Le numéro occupe toute la ligne : autant de mots lus que de mots écrits
+                // (le numéro lu peut être corrigé : « 07/AO0/MF/25 » donne « 07/AOO/MF/25 »).
                 String id = identifiant(t);
-                yield id != null && id.equals(PONCTUATION_FINALE.matcher(t).replaceFirst("").replaceAll("\\s+", " "));
+                yield id != null && id.split(" ").length
+                        == PONCTUATION_FINALE.matcher(t).replaceFirst("").strip().split("\\s+").length;
             }
             case LISTE, BOOLEEN -> true;
         };
@@ -636,7 +777,7 @@ public final class LectureReperes {
      * (« 07/AOO/MARCHICA MED/2026 »), un mot sans barre l'arrête (« 12/2025 du … »).
      */
     static String identifiant(String s) {
-        String[] mots = s.strip().split(" ", -1);
+        String[] mots = barres(s.strip()).split(" ", -1);
         // Un identifiant commence au repère : « N° de facture » lu « N°defacture FT-917/2026 »
         // ne donne pas « defacture FT-917/2026 ».
         if (mots[0].chars().noneMatch(c -> Character.isDigit(c) || c == '/')) return null;
@@ -645,7 +786,40 @@ public final class LectureReperes {
             id.append(' ').append(mots[i]);
         }
         String r = PONCTUATION_FINALE.matcher(id.toString()).replaceFirst("");
-        return r.chars().anyMatch(Character::isDigit) ? zerosEtO(r) : null;
+        // Un numéro porte une barre, un tiret ou deux chiffres : « 0e » lu dans une ligne abîmée n'en est pas un.
+        if (r.length() < 2 || !(r.contains("/") || r.contains("-") || r.chars().filter(Character::isDigit).count() >= 2)) {
+            return null;
+        }
+        return r.chars().anyMatch(Character::isDigit) ? anneeDetachee(premierSegment(zerosEtO(r))) : null;
+    }
+
+    /**
+     * Numéro à barres dont la dernière barre est tombée à la lecture : « 07/AOO/MF26 »
+     * est « 07/AOO/MF/26 » (lettres puis année sur deux chiffres, en fin de numéro).
+     */
+    private static String anneeDetachee(String id) {
+        return id.contains("/") ? id.replaceFirst("(?<=/)(\\p{Lu}{2,})(\\d{2})$", "$1/$2") : id;
+    }
+
+    /**
+     * Crochet, barre verticale ou accolade lus par l'OCR à la place d'une barre
+     * oblique entre deux segments d'un numéro : « 04[MF/26 » est « 04/MF/26 ».
+     */
+    private static String barres(String s) {
+        return s.replaceAll("(?<=[\\p{L}\\p{N}])[\\[\\]|{}](?=[\\p{L}\\p{N}])", "/");
+    }
+
+    /**
+     * Premier segment d'un numéro de marché ou d'appel d'offres : un nombre.
+     * O, I et l y sont des chiffres mal lus (« OI/SOCIETE FICTIVE/2019 » : « 01/… »).
+     */
+    static String premierSegment(String id) {
+        Matcher m = Pattern.compile("^([0-9OoIl]{1,4})(?=/)").matcher(id);
+        if (!m.find() || m.group(1).chars().noneMatch(c -> c == '0' || c == 'O' || c == 'o' || Character.isDigit(c))) {
+            return id;
+        }
+        String n = m.group(1).replaceAll("[Oo]", "0").replaceAll("[Il]", "1");
+        return n + id.substring(m.end());
     }
 
     /** Segment d'identifiant : lettres et chiffres entre deux séparateurs (« / », « - », espace…). */
@@ -667,7 +841,7 @@ public final class LectureReperes {
             String lettres = seg.replaceAll("\\P{L}", ""), chiffres = seg.replaceAll("\\P{N}", "");
             if (!lettres.isEmpty() && !chiffres.isEmpty()) {
                 if (chiffres.matches("0+") && lettres.equals(lettres.toUpperCase(java.util.Locale.ROOT))) {
-                    seg = seg.replace('0', 'O');
+                    seg = seg.replace('0', 'O').replaceAll("O{3,}", "OO");
                 } else if (lettres.matches("[Oo]+")) {
                     seg = seg.replaceAll("[Oo]", "0");
                 }
@@ -686,6 +860,12 @@ public final class LectureReperes {
     static String texte(String s) {
         String t = GRAND_BLANC.split(s, 2)[0].strip();
         if (!t.isEmpty() && ".,;)".indexOf(t.charAt(0)) >= 0) return null;
+        // Ligne de sommaire (« OBJET DU MARCHE ........ 4 ») ou suite d'un titre
+        // (« ARTICLE 1 : OBJET DU MARCHE ») : le repère n'annonce pas une valeur.
+        if (POINTILLES.matcher(t).find() || SUITE_DE_TITRE.matcher(comparable(compatible(t))).matches()) return null;
+        // Un seul mot de lettres et de barres (« ABC/DE/FGH ») : des sigles, pas un texte
+        // libre ; avec un chiffre (« 15/2025 »), c'est un numéro et il reste.
+        if (!t.strip().contains(" ") && t.indexOf('/') > 0 && t.chars().noneMatch(Character::isDigit)) return null;
         Matcher clause = CLAUSE.matcher(comparable(t));
         if (clause.find() && clause.start() > 0) t = t.substring(0, clause.start());
         t = DEBRIS_FINAL.matcher(t).replaceFirst("");
@@ -701,7 +881,16 @@ public final class LectureReperes {
      */
     private static final Pattern CLAUSE = Pattern.compile(
             ",\\s*(?:represente(?:e|s|es)?\\s+par|agissant\\s|sise?s?\\s+(?:a|au)\\s|dont\\s+le\\s+siege"
-            + "|ayant\\s+son\\s+siege|au\\s+capital|immatricule|inscrite?s?\\s+au|domicilie)");
+            + "|ayant\\s+son\\s+siege|au\\s+capital|immatricule|inscrite?s?\\s+au|domicilie)"
+            + "|\\s+en\\s+vertu\\s+des?\\s+pouvoirs");
+    /** Points de conduite d'un sommaire : « OBJET DU MARCHE ........ 4 », « … … ». */
+    private static final Pattern POINTILLES = Pattern.compile("\\.{4,}|…{2,}|(?:\\.\\s){3,}");
+    /**
+     * Fin d'un titre après le repère « Objet » : « DU MARCHE », « DE L'APPEL D'OFFRES »,
+     * « DU CONTRAT D'ARCHITECTE » — trois mots au plus, ouverts par du / de / des.
+     */
+    private static final Pattern SUITE_DE_TITRE = Pattern.compile(
+            "^(?:du|de|des|d')\\s*(?:l'|la\\s+)?\\S+(?:\\s+\\S+){0,2}$");
     /**
      * Débris de numérisation en fin de ligne : ponctuation isolée suivie d'une ou
      * deux marques (« CT-26-059 ; ê », « … . Ë »). Deux majuscules ou chiffres

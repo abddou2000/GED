@@ -242,6 +242,12 @@ ged:
     lecture-contenu:
       actif: ${GED_INDEXATION_LECTURE_CONTENU:false}
       pages-max: ${GED_INDEXATION_LECTURE_PAGES:3}    # pages lues au plus, depuis la première
+      # Dernières pages lues en plus : la « Dernière page » d'un marché porte son numéro, son objet
+      # et son montant. 0 : premières pages seules.
+      pages-fin: ${GED_INDEXATION_LECTURE_PAGES_FIN:2}
+      # Scan dont la couche texte est invisible (texte reconnu par le scanner, souvent abîmé :
+      # « MARCHE NO O4[MF/26 ») : la page est reconnue à nouveau par la GED.
+      relire-couche-cachee: ${GED_INDEXATION_LECTURE_RELIRE_COUCHE_CACHEE:true}
       delai-max: 25s                   # au-delà, seules les pages déjà lues servent
       simultanees: 2                   # lectures en même temps sur cette instance (un cœur chacune pendant l'OCR)
       attente-place: 5s                # sans place libre après ce délai, le nom du fichier sert seul

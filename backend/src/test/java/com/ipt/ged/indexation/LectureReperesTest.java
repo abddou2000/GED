@@ -417,4 +417,113 @@ class LectureReperesTest {
         assertEquals("Travaux de voirie, d'assainissement et d'éclairage",
                 LectureReperes.texte("Travaux de voirie, d'assainissement et d'éclairage"), "virgule ordinaire : gardée");
     }
+
+    /* ---------- pièces de marché (sprints marchés / appels d'offres, données fictives) ---------- */
+
+    private static final String GARDE = String.join("\n",
+            "ROYAUME DU MAROC",
+            "SOCIETE FICTIVE DE DEVELOPPEMENT",
+            "MARCHE N° 04/MF/26",
+            "ENTRETIEN DES ESPACES VERTS ET DES",
+            "ALLEES DU PARC FICTIF DES DUNES",
+            "PROVINCE DE DEMO",
+            "2026",
+            "MARCHE N°04/MF/26 1/12");
+
+    @Test
+    @DisplayName("« MARCHE N° [dessous] » : l'objet lu sous le numéro de la page de garde, jusqu'à PROVINCE")
+    void valeurSousLePrefixe() {
+        assertEquals("ENTRETIEN DES ESPACES VERTS ET DES ALLEES DU PARC FICTIF DES DUNES",
+                valeur(IndexFieldType.TEXTE, "Marché N° [dessous]", GARDE));
+        assertEquals("04/MF/26", valeur(IndexFieldType.TEXTE, "Marché N°", GARDE), "sans la marque : le numéro");
+        assertNull(valeur(IndexFieldType.TEXTE, "Marché N° [dessous]",
+                "Marché n° : 04/MF/26 relatif à l'entretien des espaces verts\nde la cité fictive."),
+                "la ligne du préfixe porte une phrase : ce n'est pas une page de garde");
+    }
+
+    @Test
+    @DisplayName("Objet sur plusieurs lignes : majuscules suivies, phrase en minuscules jusqu'à son point")
+    void texteSurPlusieursLignes() {
+        String derniere = String.join("\n",
+                "Dernière page",
+                "Marché N° : 04/MF/26",
+                "Objet du marché : ENTRETIEN DES ESPACES VERTS ET DES",
+                "ALLEES DU PARC FICTIF DES DUNES",
+                "Montant du Marché : Cent mille dirhams (100 000,00 DH TTC)");
+        assertEquals("ENTRETIEN DES ESPACES VERTS ET DES ALLEES DU PARC FICTIF DES DUNES",
+                valeur(IndexFieldType.TEXTE, "Objet du marché", derniere), "arrêt au libellé suivant");
+        assertEquals("100000", valeur(IndexFieldType.NOMBRE, "Montant du marché", derniere));
+        assertEquals("l'entretien des espaces verts du parc fictif des Dunes",
+                valeur(IndexFieldType.TEXTE, "a pour objet", "Le présent règlement a pour objet l'entretien des espaces verts\n"
+                        + "du parc fictif des Dunes. Il fixe les conditions de la consultation."));
+    }
+
+    @Test
+    @DisplayName("Sommaire et titres d'article : « OBJET DU MARCHE ........ 4 » n'est pas une valeur")
+    void sommaireEtTitres() {
+        assertNull(valeur(IndexFieldType.TEXTE, "Objet", "ARTICLE 1. OBJET DU MARCHE .................... 4"));
+        assertNull(valeur(IndexFieldType.TEXTE, "Objet", "ARTICLE 1 : OBJET DU MARCHE"));
+        assertNull(valeur(IndexFieldType.TEXTE, "Objet", "ARTICLE 1. OBJET DE L'APPEL D'OFFRES"));
+        assertEquals("ENTRETIEN DU PARC FICTIF", valeur(IndexFieldType.TEXTE, "Objet",
+                "ARTICLE 1. OBJET DU MARCHE ........ 4\nObjet : ENTRETIEN DU PARC FICTIF"), "occurrence suivante");
+    }
+
+    @Test
+    @DisplayName("Numéro mal lu sur un scan : crochet pour barre, O et I en tête, débris rejetés")
+    void numerosAbimes() {
+        assertEquals("04/MF/26", LectureReperes.identifiant("04[MF/26"));
+        assertEquals("01/SOCIETE FICTIVE/2019", LectureReperes.identifiant("OI/SOCIETE FICTIVE/2019"));
+        assertEquals("10/MF/26", LectureReperes.identifiant("1O/MF/26"));
+        assertNull(LectureReperes.identifiant("0e"), "ni barre, ni tiret, ni deux chiffres");
+        assertEquals("12", LectureReperes.identifiant("12"));
+        assertEquals("07/AOO/MF/26", LectureReperes.identifiant("07/AOO/MF26"), "barre de l'année retrouvée");
+        assertEquals("20/AOO/SF/2018", LectureReperes.identifiant("20/AO00/SF/2018"), "O en trop");
+        assertNull(LectureReperes.texte("ABC/DE/FGH"), "un code n'est pas un texte libre");
+    }
+
+    @Test
+    @DisplayName("« Objet : » (un mot et deux-points) : libellé seulement, pas un titre ni un en-tête de tableau")
+    void libelleDUnMot() {
+        assertEquals("ENTRETIEN DU PARC FICTIF", valeur(IndexFieldType.TEXTE, "Objet :", "Objet : ENTRETIEN DU PARC FICTIF"));
+        assertNull(valeur(IndexFieldType.TEXTE, "Objet :", "Réf. d'AOO et objet prestations établie par le maître d'ouvrage"));
+        assertEquals("2026-11-30", valeur(IndexFieldType.DATE, "Date du décompte :", "Date du décompte - 30/11/2026"),
+                "plusieurs mots : deux-points facultatif");
+    }
+
+    @Test
+    @DisplayName("Avis en arabe : numéro après « رقم », date avec jour et mois en arabe, marques de sens retirées")
+    void avisEnArabe() {
+        String avis = String.join("\n",
+                "إعلان عن طلب عروض مفتوح",
+                "رقم \u200e04/AOO/SF/2026\u200f",
+                "في يوم الاثنين 26 يناير 2026 على الساعة 10h00 سيتم فتح الأظرفة");
+        assertEquals("04/AOO/SF/2026", valeur(IndexFieldType.TEXTE, "رقم", avis));
+        assertEquals("2026-01-26", valeur(IndexFieldType.DATE, "في يوم", avis));
+        assertEquals("2026-09-02", LectureReperes.date("02 شتنبر 2026"));
+        assertEquals("2026-10-15", LectureReperes.date("15 أكتوبر 2026"), "hamza retirée");
+    }
+
+    @Test
+    @DisplayName("Contre-lecture d'un numéro : O collés aux lettres sans effet, chiffre différent à vérifier ; objet complété")
+    void contreLectureNumeroEtObjet() {
+        List<String> r = List.of("Appel d'offres n°");
+        assertFalse(LectureReperes.chercherVerifiee(IndexFieldType.TEXTE, r, List.of("Appel d'offres n° 07/AO0/MF/25"),
+                List.of("Appel d'offres n° 07/AO/MF/25"), List.of(), v -> true).douteuse());
+        assertTrue(LectureReperes.chercherVerifiee(IndexFieldType.TEXTE, r, List.of("Appel d'offres n° 07/AO/MF/25"),
+                List.of("Appel d'offres n° 07/AO/MF/26"), List.of(), v -> true).douteuse(), "chiffre différent");
+        LectureReperes.LectureVerifiee o = LectureReperes.chercherVerifiee(IndexFieldType.TEXTE, List.of("Marché N° [dessous]"),
+                List.of("MARCHE N° 04/MF/26\nENTRETIEN DES ESPACES VERTS ET DES\n\nALLEES DU PARC"),
+                List.of("MARCHE N° 04/MF/26\nENTRETIEN DES ESPACES VERTS ET DES\nALLEES DU PARC"), List.of(), v -> true);
+        assertFalse(o.douteuse());
+        assertEquals("ENTRETIEN DES ESPACES VERTS ET DES ALLEES DU PARC", o.lue().valeur(), "la lecture la plus complète");
+        assertEquals("ENTRETIEN DU PARC", valeur(IndexFieldType.TEXTE, "Marché N° [dessous]",
+                "MARCHE N° 04/MF/26\nes\nENTRETIEN DU PARC\nPROVINCE DE DEMO"), "débris sauté");
+    }
+
+    @Test
+    @DisplayName("Titulaire : la phrase « en vertu des pouvoirs… » n'en fait pas partie")
+    void titulaireEnVertu() {
+        assertEquals("SOCIETE FICTIVE SARL", valeur(IndexFieldType.TEXTE, "Agissant au nom et pour le compte de",
+                "Agissant au nom et pour le compte de SOCIETE FICTIVE SARL en vertu des pouvoirs qui lui sont conférés."));
+    }
 }
