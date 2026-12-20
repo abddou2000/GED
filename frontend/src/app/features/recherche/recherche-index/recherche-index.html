@@ -136,7 +136,15 @@
           {{ champsIgnores().join(', ') }}
         </p>
       }
-      <p class="total">{{ r.total }} document(s) trouvé(s)</p>
+      <div class="total-ligne">
+        <p class="total">{{ r.total }} document(s) trouvé(s)</p>
+        <button mat-stroked-button type="button" class="exporter" (click)="exporter()"
+                [disabled]="!r.total || exportEnCours()"
+                matTooltip="Classeur Excel : une ligne par document trouvé, une colonne par index (5 000 documents au plus)">
+          <mat-icon svgIcon="download"></mat-icon>
+          {{ exportEnCours() ? 'Export en cours…' : 'Exporter en Excel' }}
+        </button>
+      </div>
       <div class="table-wrap">
         <table mat-table [dataSource]="r.content" matSort [matSortActive]="triChamp" [matSortDirection]="triSens"
                (matSortChange)="trier($event)" class="res-table">
@@ -144,6 +152,8 @@
             <th mat-header-cell *matHeaderCellDef mat-sort-header="name">Nom</th>
             <td mat-cell *matCellDef="let d">
               <a class="nom" [routerLink]="['/televerser', d.id]">{{ d.name }}</a>
+              <a class="apercu" [routerLink]="['/televerser', d.id]" [queryParams]="{ apercu: 1 }"
+                 matTooltip="Aperçu du document" aria-label="Aperçu du document"><mat-icon svgIcon="eye"></mat-icon></a>
               @if (d.objet) { <span class="objet">{{ d.objet }}</span> }
               @if (d.statutConservation === 'ARCHIVE') { <span class="badge-archive">Archivé</span> }
               @if (etatOcr(d.statutOcr); as o) {

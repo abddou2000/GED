@@ -24,6 +24,8 @@
 .aide-et { margin-right: auto; font-size: 12px; color: var(--ink-soft); }
 
 .total { margin: 4px 16px; font-size: 13px; color: var(--ink-soft); }
+.total-ligne { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-right: 16px; }
+.total-ligne .total { margin: 4px 16px; }
 /* Critères ignorés par le serveur (GED-Champs-Ignores) : avertissement discret. */
 .champs-ignores {
   display: flex; align-items: center; gap: 6px; margin: 4px 16px;
@@ -62,3 +64,6 @@
 /* État OCR (ANO-F-017) : contenu pas encore, ou pas, interrogeable en plein texte. */
 .badge-ocr { @extend %pastille; border: 1px solid var(--ambre); background: var(--ambre-050); color: var(--ink); }
 .badge-ocr.echec { border-color: var(--danger); background: transparent; color: var(--danger); }
+
+.apercu { display: inline-flex; vertical-align: middle; margin-left: 6px; color: var(--ink-soft); }
+.apercu mat-icon { width: 18px; height: 18px; font-size: 18px; }

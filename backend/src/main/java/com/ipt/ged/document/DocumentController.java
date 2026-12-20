@@ -28,12 +28,38 @@ public class DocumentController {
     private final DocumentService service;
     private final com.fasterxml.jackson.databind.ObjectMapper json;
     private final com.ipt.ged.document.recherche.RechercheMetadonnees recherche;
+    private final com.ipt.ged.document.recherche.ExportIndexRecherche exportIndex;
 
     public DocumentController(DocumentService service, com.fasterxml.jackson.databind.ObjectMapper json,
-                              com.ipt.ged.document.recherche.RechercheMetadonnees recherche) {
+                              com.ipt.ged.document.recherche.RechercheMetadonnees recherche,
+                              com.ipt.ged.document.recherche.ExportIndexRecherche exportIndex) {
         this.service = service;
         this.json = json;
         this.recherche = recherche;
+        this.exportIndex = exportIndex;
+    }
+
+    /**
+     * Export Excel des index des documents trouvés (phase 5) : mêmes critères,
+     * même tri et même périmètre autorisé que {@code POST /recherche}, sans
+     * pagination ; 5 000 documents au plus.
+     */
+    @PostMapping("/recherche/export")
+    public org.springframework.http.ResponseEntity<byte[]> exporterIndex(
+            @RequestBody com.ipt.ged.document.recherche.RechercheMetadonnees.Requete requete,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String sortDir) {
+        com.ipt.ged.document.recherche.ExportIndexRecherche.Export e = exportIndex.exporter(requete, sortBy, sortDir);
+        return org.springframework.http.ResponseEntity.ok()
+                .contentType(org.springframework.http.MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                        org.springframework.http.ContentDisposition.attachment()
+                                .filename(e.nomFichier(), java.nio.charset.StandardCharsets.UTF_8).build().toString())
+                .header("X-Nombre-Documents", String.valueOf(e.documents()))
+                .header(org.springframework.http.HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,
+                        "Content-Disposition, X-Nombre-Documents")
+                .body(e.contenu());
     }
 
     /**

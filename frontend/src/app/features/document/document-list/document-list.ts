@@ -183,6 +183,11 @@ export class DocumentList implements OnInit {
     this.router.navigate(['/televerser', id]);
   }
 
+  /** Fiche du document, aperçu ouvert (phase 5). */
+  apercu(id: string): void {
+    this.router.navigate(['/televerser', id], { queryParams: { apercu: 1 } });
+  }
+
   /** Date lisible ; mutualisée pour que tous les écrans lisent pareil. */
   readonly dateCourte = formaterDate;
   /** État OCR signalé dans la liste (ANO-F-017). */

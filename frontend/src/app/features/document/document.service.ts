@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpParams, HttpResponse } from '@angular/common/http';
 import { Observable, map, tap } from 'rxjs';
 import { API_BASE } from '../../core/api';
 import { AvecChampsIgnores, avecChampsIgnores } from '../../core/pagination';
@@ -279,14 +279,19 @@ export class DocumentService {
    */
   rechercher(requete: RequeteRecherche, sortBy = 'dateDocument', sortDir = 'desc'):
     Observable<AvecChampsIgnores<PageResult<DocumentItem>>> {
-    const corps: Record<string, unknown> = {};
-    for (const [cle, valeur] of Object.entries(requete)) {
-      if (valeur === null || valeur === undefined || valeur === '' || valeur === false) continue;
-      if (Array.isArray(valeur) && !valeur.length) continue;
-      corps[cle] = valeur;
-    }
-    return this.http.post<PageResult<DocumentItem>>(`${this.url}/recherche`, corps,
+    return this.http.post<PageResult<DocumentItem>>(`${this.url}/recherche`, corpsRecherche(requete),
       { params: { sortBy, sortDir }, observe: 'response' }).pipe(map(avecChampsIgnores));
+  }
+
+  /**
+   * POST /documents/recherche/export : classeur Excel des index de TOUS les
+   * documents trouvés (mêmes critères, tri et droits que la recherche ; 5 000 au plus).
+   */
+  exporterIndex(requete: RequeteRecherche, sortBy = 'dateDocument', sortDir = 'desc'):
+    Observable<HttpResponse<Blob>> {
+    const { page: _page, size: _size, ...criteres } = requete;
+    return this.http.post(`${this.url}/recherche/export`, corpsRecherche(criteres as RequeteRecherche),
+      { params: { sortBy, sortDir }, observe: 'response', responseType: 'blob' });
   }
 
   /* ---------- Emplacements (ANO-F-014) ---------- */
@@ -319,4 +324,15 @@ export class DocumentService {
   retirerDesignation(id: string, utilisateurId: string): Observable<void> {
     return this.http.delete<void>(`${this.url}/${id}/designes/${utilisateurId}`);
   }
+}
+
+/** Corps d'une recherche : seuls les critères renseignés sont envoyés. */
+function corpsRecherche(requete: RequeteRecherche): Record<string, unknown> {
+  const corps: Record<string, unknown> = {};
+  for (const [cle, valeur] of Object.entries(requete)) {
+    if (valeur === null || valeur === undefined || valeur === '' || valeur === false) continue;
+    if (Array.isArray(valeur) && !valeur.length) continue;
+    corps[cle] = valeur;
+  }
+  return corps;
 }

@@ -209,6 +209,7 @@
               </span>
             } @else {
               <span class="act-row">
+                <button mat-icon-button class="apercu" (click)="apercu(d.id)" matTooltip="Aperçu" aria-label="Aperçu du document"><mat-icon svgIcon="eye"></mat-icon></button>
                 <button mat-icon-button (click)="ouvrir(d.id)" matTooltip="Ouvrir la fiche" aria-label="Ouvrir la fiche"><mat-icon svgIcon="folder-open"></mat-icon></button>
                 <button mat-icon-button (click)="download(d)" [disabled]="telechargements().has(d.id)" matTooltip="Télécharger" aria-label="Télécharger"><mat-icon svgIcon="download"></mat-icon></button>
                 @if (peutSupprimer()) {

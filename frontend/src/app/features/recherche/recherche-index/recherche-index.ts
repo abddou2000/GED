@@ -96,6 +96,8 @@ export class RechercheIndex implements OnInit {
 
   resultat = signal<PageResult<DocumentItem> | null>(null);
   chargement = signal(false);
+  /** Export Excel en cours (bouton désactivé, le fichier peut prendre quelques secondes). */
+  exportEnCours = signal(false);
   erreur = signal<string | null>(null);
   /** Critères que le serveur a ignorés (en-tête GED-Champs-Ignores) : signalés, jamais tus. */
   champsIgnores = signal<string[]>([]);
@@ -196,6 +198,30 @@ export class RechercheIndex implements OnInit {
     };
   }
 
+  /**
+   * Export Excel des index de tous les documents trouvés (phase 5) : mêmes
+   * critères et même tri que l'écran, toutes les pages ; le serveur refuse
+   * au-delà de 5 000 documents et le dit.
+   */
+  exporter(): void {
+    const r = this.requete();
+    if (!r || this.exportEnCours()) return;
+    this.exportEnCours.set(true);
+    this.documents.exporterIndex(r, this.triChamp, this.triSens).subscribe({
+      next: rep => {
+        this.exportEnCours.set(false);
+        const nom = nomDepuisEntete(rep.headers.get('Content-Disposition')) ?? 'GED-export-index.xlsx';
+        if (rep.body) enregistrer(rep.body, nom);
+        const n = rep.headers.get('X-Nombre-Documents');
+        this.notify.success(`Export Excel enregistré${n ? ` : ${n} document(s)` : ''}.`);
+      },
+      error: e => {
+        this.exportEnCours.set(false);
+        lireErreurBlob(e).then(msg => this.notify.error(msg ?? "L'export a échoué."));
+      },
+    });
+  }
+
   /** @param amener vrai pour une nouvelle recherche : les résultats sont amenés à l'écran. */
   private charger(amener = false): void {
     const r = this.requete();
@@ -229,4 +255,42 @@ export class RechercheIndex implements OnInit {
       cible?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
     }, { injector: this.injecteur });
   }
+}
+
+function nomDepuisEntete(entete: string | null): string | null {
+  if (!entete) return null;
+  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(entete);
+  if (utf8) return decodeURIComponent(utf8[1]);
+  const simple = /filename="?([^";]+)"?/i.exec(entete);
+  return simple ? simple[1] : null;
+}
+
+function enregistrer(blob: Blob, nom: string): void {
+  const href = URL.createObjectURL(blob);
+  try {
+    const a = document.createElement('a');
+    a.href = href;
+    a.download = nom;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(href));
+  }
+}
+
+/** Message d'erreur d'une réponse binaire : le corps JSON (problème) arrive sous forme de Blob. */
+async function lireErreurBlob(e: unknown): Promise<string | null> {
+  const corps = (e as { error?: unknown })?.error;
+  if (corps instanceof Blob) {
+    try {
+      const j = JSON.parse(await corps.text());
+      return j?.detail ?? j?.message ?? null;
+    } catch {
+      return null;
+    }
+  }
+  const j = corps as { detail?: string; message?: string } | undefined;
+  return j?.detail ?? j?.message ?? null;
 }

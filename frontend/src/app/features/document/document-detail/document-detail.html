@@ -9,6 +9,13 @@
     </div>
     @if (doc(); as d) {
       <div class="tete-actions">
+        @if (versionApercu(d)) {
+          <button mat-flat-button class="btn-apercu" (click)="basculerApercu()" [disabled]="apercuEtat() === 'chargement'"
+                  [matTooltip]="apercuEtat() === 'ouvert' ? 'Masquer l\'aperçu' : 'Afficher le document dans la page'">
+            <mat-icon [svgIcon]="apercuEtat() === 'ouvert' ? 'eye-off' : 'eye'"></mat-icon>
+            {{ apercuEtat() === 'chargement' ? 'Ouverture…' : apercuEtat() === 'ouvert' ? 'Masquer l\'aperçu' : 'Aperçu' }}
+          </button>
+        }
         <button mat-stroked-button (click)="telecharger()" [disabled]="telechargementEnCours()">
           <mat-icon svgIcon="download"></mat-icon> Télécharger
         </button>
@@ -112,6 +119,26 @@
     }
 
     <!-- Identité du document -->
+    @if (apercuEtat() === 'ouvert' && apercuUrl(); as url) {
+      <div class="card apercu-integre">
+        <div class="apercu-tete">
+          <span class="apercu-titre"><mat-icon svgIcon="eye"></mat-icon> Aperçu — {{ versionApercu(d)?.fileName }}</span>
+          <span class="apercu-actions">
+            <button mat-button type="button" (click)="apercuDansUnOnglet()">
+              <mat-icon svgIcon="fullscreen"></mat-icon> Plein écran
+            </button>
+            <button mat-button type="button" (click)="fermerApercu()">
+              <mat-icon svgIcon="close"></mat-icon> Fermer
+            </button>
+          </span>
+        </div>
+        <iframe class="apercu-cadre" [src]="url" title="Aperçu du document"></iframe>
+      </div>
+    } @else if (apercuEtat() === 'indisponible') {
+      <div class="card apercu-integre">
+        <p class="etat">Aperçu indisponible pour ce format : utilisez « Télécharger ».</p>
+      </div>
+    }
     <div class="card">
       <div class="cartouches">
         <div class="cartouche"><span class="val">{{ d.fileName }}</span><span class="lib">Fichier</span></div>

@@ -1,5 +1,6 @@
 import { AuthService } from '../../../core/auth.service';
-import { Component, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -56,8 +57,9 @@ interface ValeurIndex {
   templateUrl: './document-detail.html',
   styleUrl: './document-detail.scss',
 })
-export class DocumentDetail implements OnInit {
+export class DocumentDetail implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
+  private assainisseur = inject(DomSanitizer);
   private router = inject(Router);
   private fb = inject(FormBuilder);
   private service = inject(DocumentService);
@@ -178,6 +180,10 @@ export class DocumentDetail implements OnInit {
     this.service.get(id).subscribe({
       next: d => {
         this.doc.set(d);
+        // Ouverte depuis « Aperçu » d'une liste (?apercu=1) : le document s'affiche aussitôt.
+        if (this.route.snapshot?.queryParamMap?.get('apercu') === '1' && this.apercuEtat() === 'ferme') {
+          this.basculerApercu();
+        }
         this.form.patchValue({
           name: d.name,
           typeDocumentId: d.typeDocument?.id ?? null,
@@ -483,6 +489,63 @@ export class DocumentDetail implements OnInit {
         if (msg) this.notify.error(msg);
       },
     });
+  }
+
+  /* ---------- Aperçu intégré à la fiche (phase 5) ----------
+     La version principale s'affiche dans la page, sans téléchargement : même
+     API que l'aperçu d'une version (droits vérifiés, consultation tracée). */
+  /** URL d'objet locale du fichier affiché ; révoquée à la fermeture et en quittant la fiche. */
+  private apercuHref: string | null = null;
+  apercuUrl = signal<SafeResourceUrl | null>(null);
+  apercuEtat = signal<'ferme' | 'chargement' | 'ouvert' | 'indisponible'>('ferme');
+
+  /** Version montrée par l'aperçu intégré : la principale, sinon la plus récente. */
+  versionApercu(d: DocumentItem): Version | null {
+    const vs = d.versions ?? [];
+    return vs.find(v => v.principale) ?? vs[0] ?? null;
+  }
+
+  basculerApercu(): void {
+    if (this.apercuEtat() !== 'ferme') {
+      this.fermerApercu();
+      return;
+    }
+    const d = this.doc();
+    const v = d ? this.versionApercu(d) : null;
+    if (!v) return;
+    this.apercuEtat.set('chargement');
+    this.service.apercu(v.id).subscribe({
+      next: blob => {
+        this.liberer();
+        this.apercuHref = URL.createObjectURL(blob);
+        this.apercuUrl.set(this.assainisseur.bypassSecurityTrustResourceUrl(this.apercuHref));
+        this.apercuEtat.set('ouvert');
+      },
+      error: (e: HttpErrorResponse) => {
+        this.apercuEtat.set(e.status === 415 || e.status === 503 ? 'indisponible' : 'ferme');
+        if (e.status !== 415 && e.status !== 503) this.notify.error('Aperçu impossible.');
+      },
+    });
+  }
+
+  /** Le fichier affiché, dans un onglet à part (plein écran du visionneur du navigateur). */
+  apercuDansUnOnglet(): void {
+    if (this.apercuHref) window.open(this.apercuHref, '_blank');
+  }
+
+  fermerApercu(): void {
+    this.liberer();
+    this.apercuUrl.set(null);
+    this.apercuEtat.set('ferme');
+  }
+
+  private liberer(): void {
+    if (this.apercuHref) URL.revokeObjectURL(this.apercuHref);
+    this.apercuHref = null;
+  }
+
+  ngOnDestroy(): void {
+    this.liberer();
   }
 
   /**

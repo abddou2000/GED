@@ -245,4 +245,35 @@ describe('RechercheIndex', () => {
       Element.prototype.scrollIntoView = avant;
     }
   });
+
+  it('Phase 5 : « Exporter en Excel » envoie les mêmes critères et le même tri, sans pagination', async () => {
+    const f = await ouvrir();
+    const c = f.componentInstance;
+    const el = f.nativeElement as HTMLElement;
+    c.saisie('STATUT').valeur = 'Payée';
+    c.socle.typeDocumentId = 't';
+    lancer(f);
+    serveur.expectOne(r => r.method === 'POST' && r.url === `${API_BASE}/documents/recherche`)
+      .flush({ content: [DOC], total: 1, page: 0, size: 50, totalPages: 1 });
+    f.detectChanges();
+
+    const bouton = el.querySelector('button.exporter') as HTMLButtonElement;
+    expect(bouton.disabled).toBe(false);
+    const creer = URL.createObjectURL;
+    URL.createObjectURL = () => 'blob:test';
+    try {
+      bouton.click();
+      f.detectChanges();
+      const req = serveur.expectOne(r => r.method === 'POST' && r.url === `${API_BASE}/documents/recherche/export`);
+      expect(req.request.params.get('sortBy')).toBe('dateDocument');
+      expect(req.request.params.get('sortDir')).toBe('desc');
+      expect(req.request.body).toEqual({ typeDocumentId: 't', criteres: [{ code: 'STATUT', valeur: 'Payée' }] });
+      expect(bouton.textContent).toContain('Export en cours');
+      req.flush(new Blob(['xlsx']), { headers: { 'X-Nombre-Documents': '1' } });
+      f.detectChanges();
+      expect(bouton.textContent).toContain('Exporter en Excel');
+    } finally {
+      URL.createObjectURL = creer;
+    }
+  });
 });

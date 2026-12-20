@@ -126,8 +126,36 @@ public class RechercheMetadonnees {
         String ordre = ordre(sortBy, sortDir);
         int page = r.page() == null ? 0 : Math.max(0, r.page());
         int taille = r.tailleDemandee();
-
         MapSqlParameterSource p = new MapSqlParameterSource();
+        String ou = clause(r, p);
+
+        Long total = nomme.queryForObject("SELECT count(*)" + ou, p, Long.class);
+        p.addValue("taille", taille).addValue("decalage", (long) page * taille);
+        List<UUID> ids = nomme.queryForList("SELECT d.id" + ou
+                + " ORDER BY " + ordre + " LIMIT :taille OFFSET :decalage", p, UUID.class);
+
+        Map<UUID, UploadDocument> parId = new HashMap<>();
+        documents.findAllById(ids).forEach(d -> parId.put(d.getId(), d));
+        List<UploadDocument> ordonnes = ids.stream().map(parId::get).filter(java.util.Objects::nonNull).toList();
+        return service.pageDe(new PageImpl<>(ordonnes, PageRequest.of(page, taille), total == null ? 0 : total));
+    }
+
+    /**
+     * Identifiants de TOUS les documents qui répondent à la recherche (mêmes
+     * critères, même périmètre de droits, même tri), {@code max} au plus :
+     * export des index (phase 5). La pagination de la requête est ignorée.
+     */
+    @Transactional(readOnly = true)
+    public List<UUID> identifiants(Requete r, String sortBy, String sortDir, int max) {
+        String ordre = ordre(sortBy, sortDir);
+        MapSqlParameterSource p = new MapSqlParameterSource();
+        String ou = clause(r, p);
+        p.addValue("max", Math.max(1, max));
+        return nomme.queryForList("SELECT d.id" + ou + " ORDER BY " + ordre + " LIMIT :max", p, UUID.class);
+    }
+
+    /** Clause FROM … WHERE de la recherche : périmètre autorisé, puis chaque critère renseigné. */
+    private String clause(Requete r, MapSqlParameterSource p) {
         FragmentSql perimetre = droits.predicatSql("d.id", SecurityContextHolder.getContext().getAuthentication(),
                 CodePermission.CONSULTER);
         p.addValues(perimetre.parametres());
@@ -176,16 +204,7 @@ public class RechercheMetadonnees {
         for (int i = 0; i < criteres.size(); i++) {
             ajouter(ou, p, criteres.get(i), i);
         }
-
-        Long total = nomme.queryForObject("SELECT count(*)" + ou, p, Long.class);
-        p.addValue("taille", taille).addValue("decalage", (long) page * taille);
-        List<UUID> ids = nomme.queryForList("SELECT d.id" + ou
-                + " ORDER BY " + ordre + " LIMIT :taille OFFSET :decalage", p, UUID.class);
-
-        Map<UUID, UploadDocument> parId = new HashMap<>();
-        documents.findAllById(ids).forEach(d -> parId.put(d.getId(), d));
-        List<UploadDocument> ordonnes = ids.stream().map(parId::get).filter(java.util.Objects::nonNull).toList();
-        return service.pageDe(new PageImpl<>(ordonnes, PageRequest.of(page, taille), total == null ? 0 : total));
+        return ou.toString();
     }
 
     /** Clause ORDER BY issue de la liste blanche ; date du document décroissante par défaut. */
