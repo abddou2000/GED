@@ -62,7 +62,7 @@ type Cible = 'GLOBALE' | 'NOEUD' | 'DOCUMENT';
       @if (resultat(); as r) {
         <section class="carte">
           <h2>{{ r.sujet }} — {{ (r.cible === 'NOEUD' && chemins().get(r.cibleId || '')) || r.cibleLibelle || 'portée globale' }}</h2>
-          <p><strong>Permissions :</strong>
+          <p><strong>Permissions :</strong>&ngsp;
             @if (r.permissions.length) {
               @for (p of r.permissions; track p) { <span class="marque accorde">{{ permission(p) }}</span> }
             } @else { <span class="refuse">aucune</span> }
