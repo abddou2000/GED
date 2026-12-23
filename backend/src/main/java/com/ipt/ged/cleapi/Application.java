@@ -8,6 +8,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.Instant;
 import java.util.Arrays;
@@ -20,8 +21,14 @@ import java.util.UUID;
  * <p>Sujet d'authentification au même titre qu'un utilisateur (DAT §5.2,
  * §12.2) : elle agit avec ses clés ({@link CleApi}), dans sa portée, sous ses
  * quotas, et chacun de ses appels est journalisé à son nom.
+ *
+ * <p>Seules les colonnes modifiées sont mises à jour ({@code @DynamicUpdate}) :
+ * deux administrateurs peuvent agir en même temps sur la même application.
+ * Réécrire toute la ligne remettrait les valeurs lues au chargement :
+ * désactivation annulée, restriction d'adresses levée.
  */
 @Entity
+@DynamicUpdate
 @Table(name = "application")
 @Getter
 @Setter

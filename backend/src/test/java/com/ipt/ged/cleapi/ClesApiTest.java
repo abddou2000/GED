@@ -35,7 +35,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -59,6 +61,7 @@ class ClesApiTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PrometheusMeterRegistry prometheus;
     @Autowired private QuotasCleApi quotas;
+    @Autowired private ApplicationRepository applications;
     @Autowired private PlatformTransactionManager transactions;
 
     private record AppEtCle(UUID applicationId, String code, UUID cleId, String cle) {}
@@ -258,6 +261,42 @@ class ClesApiTest {
         assertThat(appeler(a.cle())).isEqualTo(401);
     }
 
+    @Test
+    @DisplayName("Désactivation pendant une modification : l'application reste désactivée, ses clés sont refusées")
+    void desactivationPendantUneModification() throws Exception {
+        AppEtCle a = creer(null, 600, false);
+
+        entrelacer(() -> applications.findById(a.applicationId()), () -> activer(a, false), () -> modifier(a, ""));
+        verifierRefus(a, CodesErreurCleApi.APPLICATION_DESACTIVEE);
+    }
+
+    @Test
+    @DisplayName("Restriction d'adresses pendant une réactivation : la restriction tient")
+    void restrictionPendantUneReactivation() throws Exception {
+        AppEtCle a = creer(null, 600, false);
+        activer(a, false);
+
+        entrelacer(() -> applications.findById(a.applicationId()), () -> modifier(a, "\"10.9.9.0/24\""), () -> activer(a, true));
+        verifierRefus(a, CodesErreurCleApi.ADRESSE_NON_AUTORISEE);
+    }
+
+    private JsonNode activer(AppEtCle a, boolean active) throws Exception {
+        return json(mvc.perform(patch("/api/v1/applications/" + a.applicationId() + "/activation")
+                .contentType(APPLICATION_JSON).content("{\"active\":" + active + "}")).andExpect(status().isOk()).andReturn());
+    }
+
+    private JsonNode modifier(AppEtCle a, String adresses) throws Exception {
+        return json(mvc.perform(put("/api/v1/applications/" + a.applicationId()).contentType(APPLICATION_JSON)
+                .content("{\"code\":\"" + a.code() + "\",\"nom\":\"Bureau d'ordre central\",\"adressesAutorisees\":["
+                        + adresses + "]}")).andExpect(status().isOk()).andReturn());
+    }
+
+    private void verifierRefus(AppEtCle a, String code) throws Exception {
+        mvc.perform(get("/api/v1/etiquettes").with(anonymous()).header(FiltreCleApi.ENTETE_CLE, a.cle()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(code));
+    }
+
     private JsonNode revoquer(UUID cleId) throws Exception {
         return json(mvc.perform(post("/api/v1/cles-api/" + cleId + "/revocation").contentType(APPLICATION_JSON)
                 .content("{\"motif\":\"Clé exposée dans un journal\"}")).andExpect(status().isOk()).andReturn());
@@ -277,13 +316,19 @@ class ClesApiTest {
 
     /** Joue {@code simultanee} dans un autre fil, entre la fin de {@code operation} et sa validation en base. */
     private void entrelacer(Callable<?> operation, Callable<?> simultanee) {
+        entrelacer(operation, simultanee, () -> null);
+    }
+
+    /** Joue {@code debut} puis {@code fin} dans une même transaction, et {@code simultanee} entre les deux, dans un autre fil. */
+    private void entrelacer(Callable<?> debut, Callable<?> simultanee, Callable<?> fin) {
         ExecutorService autreFil = new DelegatingSecurityContextExecutorService(
                 Executors.newSingleThreadExecutor(), TestSecurityContextHolder.getContext());
         try {
             new TransactionTemplate(transactions).executeWithoutResult(statut -> {
                 try {
-                    operation.call();
+                    debut.call();
                     autreFil.submit(simultanee).get(10, TimeUnit.SECONDS);
+                    fin.call();
                 } catch (Exception e) {
                     throw new IllegalStateException(e);
                 }
