@@ -30,10 +30,18 @@ public final class Scans {
     private static final List<String> POLICES_ARABES = List.of("Tahoma", "Simplified Arabic", "Traditional Arabic",
             "Noto Naskh Arabic", "Noto Sans Arabic", "DejaVu Sans");
 
+    /**
+     * Première police installée qui dessine l'arabe et le français : « Noto Naskh Arabic » (Linux) n'a pas de
+     * lettres latines, une ligne française y sortirait en carrés. À défaut, une police arabe seule.
+     */
     public static Optional<String> policeArabe() {
         List<String> dispo = List.of(GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames());
+        return premiere(dispo, "عقد الإيجار Procès-verbal n° 117").or(() -> premiere(dispo, "عقد الإيجار"));
+    }
+
+    private static Optional<String> premiere(List<String> dispo, String texte) {
         return POLICES_ARABES.stream().filter(dispo::contains)
-                .filter(n -> new Font(n, Font.PLAIN, 12).canDisplayUpTo("عقد الإيجار") == -1)
+                .filter(n -> new Font(n, Font.PLAIN, 12).canDisplayUpTo(texte) == -1)
                 .findFirst();
     }
 
