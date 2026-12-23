@@ -21,6 +21,7 @@ import { ColonneDef } from '../../../core/column-prefs.service';
 import { WorkspaceService } from '../workspace.service';
 import { SelectOption, TreeNode, WorkSpace } from '../workspace.model';
 import { DIALOGUE_FORMULAIRE_ESPACE, WorkspaceForm } from '../workspace-form/workspace-form';
+import { cheminsParId } from '../../../core/choix-recherche/chemin-dossier';
 import { ConfirmService } from '../../../core/confirm.service';
 import { NotifyService } from '../../../core/notify.service';
 import { SkeletonTable } from '../../../core/skeleton-table/skeleton-table';
@@ -154,6 +155,8 @@ export class WorkspaceList implements OnInit {
   /** Dossiers dépliés, retenus par le service : revenir d'une fiche retrouve l'arbre tel qu'on l'a laissé. */
   readonly expanded = this.service.dossiersDeplies;
   parentOptions = signal<SelectOption[]>([]);
+  /** Chemin complet de chaque dossier visible : la colonne « Dossier parent » dit lequel des « 2025 ». */
+  readonly chemins = computed(() => cheminsParId(this.parentOptions()));
   /** Documents d'un dossier, chargés à la première ouverture du nœud.
    *  L'arbre ne montrait que des dossiers : impossible d'y voir ce qu'ils
    *  contiennent, alors que c'est la question que l'on se pose en l'ouvrant. */

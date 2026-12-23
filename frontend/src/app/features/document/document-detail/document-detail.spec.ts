@@ -81,15 +81,18 @@ describe('DocumentDetail', () => {
   }
 
   it('en-tête et cartouche « Chemin » : le chemin complet du dossier dès qu\'il est connu, sinon ce que dit le serveur', () => {
-    const f = ouvrir(doc({ workspace: { id: 'w25', label: '2025' }, chemin: '2025 / Facture' }));
+    const f = ouvrir(doc({ workspace: { id: 'w25', label: '2025' }, chemin: '2025 / Facture', rattachements: [{ id: 'a25', label: '2025' }] }));
     const lus = () => [f.nativeElement.querySelector('.breadcrumb .chemin'),
       ...[...f.nativeElement.querySelectorAll('.cartouche')].filter((c: HTMLElement) => c.textContent?.endsWith('Chemin'))
         .map((c: HTMLElement) => c.querySelector('.val'))].map(e => e?.textContent);
     expect(lus()).toEqual(['2025 / Facture', '2025 / Facture']);
 
-    repondreAuChargement(doc(), [], [{ id: 'w25', name: '2025', chemin: 'Marchés › 2025' }]);
+    repondreAuChargement(doc(), [], [{ id: 'w25', name: '2025', chemin: 'Marchés › 2025' }, { id: 'a25', name: '2025', chemin: "Appels d'offres › 2025" }]);
     f.detectChanges();
     expect(lus()).toEqual(['Marchés › 2025 / Facture', 'Marchés › 2025 / Facture']);
+    // Le cartouche « Rattaché aussi à » distingue lui aussi les deux « 2025 ».
+    expect([...f.nativeElement.querySelectorAll('.cartouche')].find((c: HTMLElement) => c.textContent?.includes('Rattaché aussi à'))
+      .querySelector('.val').textContent.trim()).toBe("Appels d'offres › 2025");
   });
 
   it('ANO-F-005 : un document « à indexer » se reprend depuis sa fiche (PUT /indexation/documents/{id})', () => {

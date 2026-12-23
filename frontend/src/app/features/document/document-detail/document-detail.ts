@@ -118,7 +118,7 @@ export class DocumentDetail implements OnInit, OnDestroy {
     this.champs().filter(c => c.obligatoire && !this.valeurSaisie(c).trim()));
 
   /** Chemin complet des dossiers visibles, reçu du bloc « Emplacements ». */
-  private readonly chemins = signal(new Map<string, string>());
+  protected readonly chemins = signal(new Map<string, string>());
   dossiersConnus(dossiers: OptionChoix[]): void { this.chemins.set(cheminsParId(dossiers)); }
 
   /** Où est rangé le document : chemin complet du dossier et type ; ce que dit le serveur sans chemin connu. */

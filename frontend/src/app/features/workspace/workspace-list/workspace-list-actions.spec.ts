@@ -26,10 +26,13 @@ describe('WorkspaceList — actions selon les permissions', () => {
     id: 'w1', name: 'QA2 Projets', code: 'PRJ', description: null, status: 'ACTIF', owner: null, parent: null,
     workflow: null, childrenCount: 0, usageEspace: 'METIER',
   };
+  const DOSSIER: WorkSpace = { ...ESPACE, id: 'w5', name: 'Marché 12', code: 'M12', parent: { id: 'm25', label: '2025' } };
   let corbeille = false;
+  let lignes: WorkSpace[] = [ESPACE];
 
   beforeEach(() => {
     corbeille = false;
+    lignes = [ESPACE];
     TestBed.configureTestingModule({
       imports: [WorkspaceList],
       providers: [
@@ -37,13 +40,13 @@ describe('WorkspaceList — actions selon les permissions', () => {
         { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({})) } },
         { provide: WorkspaceService, useValue: {
           dossiersDeplies: signal(new Set<string>()),
-          list: () => of({ content: [ESPACE], total: 1, page: 0, size: 50, totalPages: 1 }),
+          list: () => of({ content: lignes, total: lignes.length, page: 0, size: 50, totalPages: 1 }),
           trashed: () => of({ content: corbeille ? [ESPACE] : [], total: 1, page: 0, size: 50, totalPages: 1 }),
           tree: () => of([{ id: 'w1', name: 'QA2 Projets', status: 'ACTIF', parentId: null, children: [] },
             { id: 'w2', name: 'QA2 Partage', status: 'ACTIF', parentId: null, children: [] },
             { id: 'w4', name: 'Passage', status: null, parentId: null, passage: true, children: [] }]),
           forSelect: () => of([{ id: 'w1', name: 'QA2 Projets' }, { id: 'w2', name: 'QA2 Partage' },
-            { id: 'w3', name: 'QA2 Désactivé' }]),
+            { id: 'w3', name: 'QA2 Désactivé' }, { id: 'm25', name: '2025', chemin: 'Marchés › 2025' }]),
         } },
       ],
     });
@@ -123,6 +126,13 @@ describe('WorkspaceList — actions selon les permissions', () => {
     identite(['GERER_ESPACES']);
     expect(actionsArbre(ouvrir('tree'))).toEqual(
       ['Ouvrir le dossier', 'Créer un sous-dossier', 'Modifier', 'Déplacer sous…']);
+  });
+
+  it('tableau : « Dossier parent » par son chemin complet, « Racine » pour un espace (MMED, 23/12/2026)', () => {
+    lignes = [ESPACE, DOSSIER];
+    identite(['CONSULTER']);
+    expect([...(ouvrir('table').nativeElement as HTMLElement).querySelectorAll('td.mat-column-parent')]
+      .map(c => c.textContent?.trim())).toEqual(['Racine', 'Marchés › 2025']);
   });
 
   it('corbeille : « Restaurer » (un par un ou par lot) réservé à SUPPRIMER', () => {

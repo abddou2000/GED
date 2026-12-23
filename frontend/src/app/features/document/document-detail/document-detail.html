@@ -167,7 +167,7 @@
         }
         @if (d.rattachements?.length) {
           <div class="cartouche">
-            <span class="val">@for (r of d.rattachements; track r.id) { {{ r.label }}@if (!$last) {, } }</span>
+            <span class="val">@for (r of d.rattachements; track r.id) { {{ chemins().get(r.id) || r.label }}@if (!$last) {, } }</span>
             <span class="lib">Rattaché aussi à</span>
           </div>
         }
