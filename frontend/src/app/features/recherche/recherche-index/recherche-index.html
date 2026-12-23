@@ -169,7 +169,10 @@
           </ng-container>
           <ng-container matColumnDef="emplacement">
             <th mat-header-cell *matHeaderCellDef>Emplacement</th>
-            <td mat-cell *matCellDef="let d">{{ d.workspace?.label || '—' }}</td>
+            <td mat-cell *matCellDef="let d">
+              @if (d.workspace; as w) { <app-chemin-dossier [nom]="w.label" [chemin]="chemins().get(w.id)"></app-chemin-dossier> }
+              @else { — }
+            </td>
           </ng-container>
           <ng-container matColumnDef="dateDocument">
             <th mat-header-cell *matHeaderCellDef mat-sort-header="dateDocument">Date du document</th>

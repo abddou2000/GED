@@ -110,6 +110,8 @@ export interface LienRepris {
 export interface Option {
   id: string;
   name: string;
+  /** Dossiers : chemin complet, de l'espace au dossier. */
+  chemin?: string | null;
 }
 
 /** Libellés des natures d'origine d'une permission. */

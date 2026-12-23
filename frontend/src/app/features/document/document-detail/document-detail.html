@@ -4,7 +4,7 @@
       <h1>{{ doc()?.name || 'Document' }}</h1>
       <p class="breadcrumb">
         <a routerLink="/televerser">Documents</a>
-        @if (doc(); as d) { <span> · </span><span>{{ d.chemin }}</span> }
+        @if (doc(); as d) { <span> · </span><span class="chemin">{{ chemin(d) }}</span> }
       </p>
     </div>
     @if (doc(); as d) {
@@ -148,7 +148,7 @@
         <div class="cartouche"><span class="val">{{ d.fileName }}</span><span class="lib">Fichier</span></div>
         <div class="cartouche"><span class="val">{{ d.sizeLabel }}</span><span class="lib">Taille</span></div>
         <div class="cartouche"><span class="val maj">{{ d.extension }}</span><span class="lib">Extension</span></div>
-        <div class="cartouche"><span class="val">{{ d.chemin }}</span><span class="lib">Chemin</span></div>
+        <div class="cartouche"><span class="val">{{ chemin(d) }}</span><span class="lib">Chemin</span></div>
         <div class="cartouche"><span class="val">{{ d.createdBy || '—' }}</span><span class="lib">Créateur</span></div>
         <div class="cartouche"><span class="val">{{ dateCourte(d.createdAt) }}</span><span class="lib">Déposé le</span></div>
         @if (d.canalDepot) {
@@ -361,7 +361,8 @@
         </div>
 
         <!-- Emplacements : déplacer, rattacher, retirer un rattachement (ANO-F-014). -->
-        <app-document-emplacements [doc]="d" [lectureSeule]="verrouille" (modifie)="charger()"></app-document-emplacements>
+        <app-document-emplacements [doc]="d" [lectureSeule]="verrouille" (modifie)="charger()"
+                                    (dossiersConnus)="dossiersConnus($event)"></app-document-emplacements>
 
         <!-- Personnes désignées d'un document Confidentiel (ANO-F-013). -->
         @if (d.confidentialite === 'CONFIDENTIEL') {

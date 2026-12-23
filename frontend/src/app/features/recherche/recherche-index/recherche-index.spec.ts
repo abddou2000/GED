@@ -75,8 +75,9 @@ describe('RechercheIndex', () => {
       .toEqual(['Tous', 'Finances › Achats']);
     lancer(f);
     serveur.expectOne(r => r.url === `${API_BASE}/documents/recherche`)
-      .flush({ content: [{ id: 'd1', name: 'Facture 12' }], total: 1, page: 0, size: 50, totalPages: 1 });
+      .flush({ content: [{ id: 'd1', name: 'Facture 12', workspace: { id: 'w', label: 'Achats' } }], total: 1, page: 0, size: 50, totalPages: 1 });
     f.detectChanges();
+    expect([...(el.querySelector('td app-chemin-dossier') as HTMLElement).children].map(e => e.textContent)).toEqual(['Achats', 'Finances']);
     const ouvrirFenetre = vi.spyOn(f.debugElement.injector.get(MatDialog), 'open').mockReturnValue({} as MatDialogRef<unknown>);
     (el.querySelector('button.apercu') as HTMLButtonElement).click();
     expect(ouvrirFenetre.mock.calls[0][0]).toBe(ApercuDocument);

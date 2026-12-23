@@ -126,7 +126,8 @@ export class ChoixRecherche {
     if (typeof this.texte.value !== 'string') (e.target as HTMLInputElement).select();
   }
 
-  protected effacer(): void {
+  /** Retire le choix et vide le champ (la croix, ou l'écran qui vient de prendre le choix en compte). */
+  effacer(): void {
     this.valeur.set(null);
     this.retablir();
   }

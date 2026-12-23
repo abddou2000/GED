@@ -64,5 +64,5 @@ tr.portee td { background: rgba(0, 0, 0, .02); }
 }
 .ajout-portee {
   display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px;
-  select { font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid rgba(0, 0, 0, .15); border-radius: 6px; }
+  app-choix-recherche { flex: 1 1 420px; max-width: 760px; }
 }

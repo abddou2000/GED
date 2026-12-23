@@ -55,8 +55,9 @@ export class RecherchePleinTexte implements OnInit {
       next: p => this.listeTypes.set(p.content.map(t => ({ id: t.id, libelle: t.typeDeDocument }))),
       error: () => this.listeTypes.set([]),
     });
-    this.espaces.list(0, 500).subscribe({
-      next: p => this.listeEspaces.set(p.content.map(w => ({ id: w.id, libelle: w.name }))),
+    // Dossiers par leur chemin complet : plusieurs portent le même nom (« 2025 »).
+    this.espaces.forSelect().subscribe({
+      next: l => this.listeEspaces.set(l.map(w => ({ id: w.id, libelle: w.chemin || w.name }))),
       error: () => this.listeEspaces.set([]),
     });
   }

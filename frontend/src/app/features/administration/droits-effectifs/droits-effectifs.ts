@@ -1,6 +1,8 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NotifyService } from '../../../core/notify.service';
+import { ChoixRecherche } from '../../../core/choix-recherche/choix-recherche';
+import { cheminsParId } from '../../../core/choix-recherche/chemin-dossier';
 import {
   DroitsEffectifs, DroitsService, IdentiteAdmin, NATURES_ORIGINE, Option, OrigineVue,
 } from '../droits.service';
@@ -12,10 +14,11 @@ type Cible = 'GLOBALE' | 'NOEUD' | 'DOCUMENT';
  * objet, les permissions résolues et leur origine — rôle, nœud d'attribution,
  * héritage, rattachement, confidentialité. Calculés par la même fonction de
  * décision que les accès : l'écran montre exactement ce que le serveur applique.
+ * Les dossiers s'affichent et se cherchent par leur chemin complet.
  */
 @Component({
   selector: 'app-droits-effectifs-admin',
-  imports: [FormsModule],
+  imports: [FormsModule, ChoixRecherche],
   template: `
     <div class="page">
       <header class="entete">
@@ -39,12 +42,9 @@ type Cible = 'GLOBALE' | 'NOEUD' | 'DOCUMENT';
             </select>
           </label>
           @if (cible === 'NOEUD') {
-            <label>Nœud
-              <select [(ngModel)]="noeudId">
-                <option value="">—</option>
-                @for (n of noeuds(); track n.id) { <option [value]="n.id">{{ n.name }}</option> }
-              </select>
-            </label>
+            <div class="dossier">Espace ou dossier
+              <app-choix-recherche libelle="Espace ou dossier" [options]="noeuds()" [(valeur)]="noeudId"></app-choix-recherche>
+            </div>
           }
           @if (cible === 'DOCUMENT') {
             <label>Document
@@ -61,7 +61,7 @@ type Cible = 'GLOBALE' | 'NOEUD' | 'DOCUMENT';
 
       @if (resultat(); as r) {
         <section class="carte">
-          <h2>{{ r.sujet }} — {{ r.cibleLibelle || 'portée globale' }}</h2>
+          <h2>{{ r.sujet }} — {{ (r.cible === 'NOEUD' && chemins().get(r.cibleId || '')) || r.cibleLibelle || 'portée globale' }}</h2>
           <p><strong>Permissions :</strong>
             @if (r.permissions.length) {
               @for (p of r.permissions; track p) { <span class="marque accorde">{{ p }}</span> }
@@ -87,7 +87,7 @@ type Cible = 'GLOBALE' | 'NOEUD' | 'DOCUMENT';
           }
 
           @for (e of r.emplacements; track e.noeudId) {
-            <h2>{{ e.principal ? 'Emplacement principal' : 'Rattachement' }} : {{ e.noeud }}</h2>
+            <h2>{{ e.principal ? 'Emplacement principal' : 'Rattachement' }} : {{ chemins().get(e.noeudId) || e.noeud }}</h2>
             <p>{{ e.permissions.join(', ') || 'aucune permission sur cet emplacement' }}</p>
             @if (e.origines.length) {
               <table><tbody>
@@ -107,12 +107,13 @@ export class DroitsEffectifsAdmin implements OnInit {
 
   protected identites = signal<IdentiteAdmin[]>([]);
   protected noeuds = signal<Option[]>([]);
+  protected readonly chemins = computed(() => cheminsParId(this.noeuds()));
   protected documents = signal<Option[]>([]);
   protected resultat = signal<DroitsEffectifs | null>(null);
 
   protected utilisateurId = '';
   protected cible: Cible = 'GLOBALE';
-  protected noeudId = '';
+  protected readonly noeudId = signal<string | null>(null);
   protected documentId = '';
   protected rechercheDoc = '';
 
@@ -128,14 +129,14 @@ export class DroitsEffectifsAdmin implements OnInit {
 
   protected pret(): boolean {
     if (!this.utilisateurId) return false;
-    if (this.cible === 'NOEUD') return !!this.noeudId;
+    if (this.cible === 'NOEUD') return !!this.noeudId();
     if (this.cible === 'DOCUMENT') return !!this.documentId;
     return true;
   }
 
   protected calculer(): void {
     this.droits.droitsEffectifs(this.utilisateurId,
-      this.cible === 'NOEUD' ? this.noeudId : null,
+      this.cible === 'NOEUD' ? this.noeudId() : null,
       this.cible === 'DOCUMENT' ? this.documentId : null).subscribe({
       next: r => this.resultat.set(r),
       error: err => this.notify.error(err?.error?.message ?? 'Calcul impossible.'),
@@ -145,7 +146,8 @@ export class DroitsEffectifsAdmin implements OnInit {
   protected origine(o: OrigineVue): string {
     const nature = NATURES_ORIGINE[o.nature] ?? o.nature;
     const role = o.role ? ` — rôle ${o.role}` : '';
-    const lieu = o.noeudAttribution ? ` — posée sur « ${o.noeudAttribution} »` : '';
+    const dossier = (o.noeudAttributionId && this.chemins().get(o.noeudAttributionId)) || o.noeudAttribution;
+    const lieu = dossier ? ` — posée sur « ${dossier} »` : '';
     const via = o.via === 'GROUPE' ? ` — par le groupe « ${o.viaLibelle} »` : '';
     return nature + role + lieu + via;
   }

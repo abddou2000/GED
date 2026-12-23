@@ -149,7 +149,8 @@
           <th mat-header-cell *matHeaderCellDef mat-sort-header="workspace.name">Espace de travail</th>
           <td mat-cell *matCellDef="let d">
             @if (d.workspace?.label) {
-              <span class="ou"><mat-icon svgIcon="folder"></mat-icon>{{ d.workspace.label }}</span>
+              <span class="ou"><mat-icon svgIcon="folder"></mat-icon><app-chemin-dossier [nom]="d.workspace.label"
+                    [chemin]="chemins().get(d.workspace.id)"></app-chemin-dossier></span>
             } @else { <span class="muted">—</span> }
           </td>
         </ng-container>
@@ -186,7 +187,7 @@
 
         <ng-container matColumnDef="chemin">
           <th mat-header-cell *matHeaderCellDef>Chemin</th>
-          <td mat-cell *matCellDef="let d">{{ d.chemin || '—' }}</td>
+          <td mat-cell *matCellDef="let d">{{ chemins().get(d.workspace?.id) || d.chemin || '—' }}</td>
         </ng-container>
 
         <ng-container matColumnDef="dateDocument">

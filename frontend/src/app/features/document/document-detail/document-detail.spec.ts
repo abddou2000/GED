@@ -52,13 +52,14 @@ describe('DocumentDetail', () => {
   });
 
   /** Répond à tout ce que la fiche demande au chargement ; le reste (circuit…) en 404. */
-  function repondreAuChargement(d: DocumentItem, valeurs: unknown[] = []): void {
+  function repondreAuChargement(d: DocumentItem, valeurs: unknown[] = [], dossiers: unknown[] = []): void {
     for (const r of serveur.match(() => true)) {
       const url = r.request.url;
       if (url === `${API_BASE}/documents/d1`) r.flush(d);
       else if (url === `${API_BASE}/indexation/documents/d1/champs`) r.flush(CHAMPS);
       else if (url === `${API_BASE}/indexation/documents/d1`) r.flush(valeurs);
       else if (url.endsWith('/etiquettes')) r.flush({ content: [], total: 0, page: 0, size: 200, totalPages: 0 });
+      else if (url === `${API_BASE}/workspaces/for-select`) r.flush(dossiers);
       else if (url.endsWith('/for-select')) r.flush([]);
       else r.flush(null, { status: 404, statusText: 'Introuvable' });
     }
@@ -78,6 +79,18 @@ describe('DocumentDetail', () => {
     champ.dispatchEvent(new Event('input'));
     f.detectChanges();
   }
+
+  it('en-tête et cartouche « Chemin » : le chemin complet du dossier dès qu\'il est connu, sinon ce que dit le serveur', () => {
+    const f = ouvrir(doc({ workspace: { id: 'w25', label: '2025' }, chemin: '2025 / Facture' }));
+    const lus = () => [f.nativeElement.querySelector('.breadcrumb .chemin'),
+      ...[...f.nativeElement.querySelectorAll('.cartouche')].filter((c: HTMLElement) => c.textContent?.endsWith('Chemin'))
+        .map((c: HTMLElement) => c.querySelector('.val'))].map(e => e?.textContent);
+    expect(lus()).toEqual(['2025 / Facture', '2025 / Facture']);
+
+    repondreAuChargement(doc(), [], [{ id: 'w25', name: '2025', chemin: 'Marchés › 2025' }]);
+    f.detectChanges();
+    expect(lus()).toEqual(['Marchés › 2025 / Facture', 'Marchés › 2025 / Facture']);
+  });
 
   it('ANO-F-005 : un document « à indexer » se reprend depuis sa fiche (PUT /indexation/documents/{id})', () => {
     const f = ouvrir(doc({ statutIndexation: 'A_INDEXER' }));

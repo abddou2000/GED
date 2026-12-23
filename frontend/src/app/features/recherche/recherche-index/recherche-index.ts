@@ -1,4 +1,4 @@
-import { Component, ElementRef, Injector, OnInit, afterNextRender, inject, signal } from '@angular/core';
+import { Component, ElementRef, Injector, OnInit, afterNextRender, inject, signal, computed } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -20,6 +20,7 @@ import { WorkspaceService } from '../../workspace/workspace.service';
 import { EmployeService, Personne } from '../../../core/employe.service';
 import { NotifyService } from '../../../core/notify.service';
 import { formaterDate } from '../../../core/dates';
+import { CheminDossier, cheminsParId } from '../../../core/choix-recherche/chemin-dossier';
 import { TAILLES_PAGE, TAILLE_PAGE_DEFAUT } from '../../../core/pagination';
 
 /** Saisie d'un critère d'index : valeur (texte, liste, booléen) ou bornes (date, nombre). */
@@ -67,7 +68,7 @@ const SOCLE_VIDE: Socle = {
   selector: 'app-recherche-index',
   imports: [
     FormsModule, RouterLink, MatButtonModule, MatIconModule, MatTooltipModule, MatTableModule, MatSortModule,
-    MatPaginatorModule,
+    MatPaginatorModule, CheminDossier,
   ],
   templateUrl: './recherche-index.html',
   styleUrl: './recherche-index.scss',
@@ -91,6 +92,8 @@ export class RechercheIndex implements OnInit {
   criteresIndex = signal<Critere[]>([]);
   listeTypes = signal<{ id: string; name: string }[]>([]);
   listeEspaces = signal<{ id: string; name: string; chemin?: string | null }[]>([]);
+  /** Chemin complet de chaque dossier visible, affiché dans la colonne « Emplacement ». */
+  readonly chemins = computed(() => cheminsParId(this.listeEspaces()));
   personnes = signal<Personne[]>([]);
 
   socle: Socle = { ...SOCLE_VIDE };

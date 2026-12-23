@@ -31,6 +31,8 @@ import { Conservation } from '../../cycle-de-vie/cycle-de-vie.model';
 import { EmployeService } from '../../../core/employe.service';
 import { DocumentDesignes } from '../document-designes/document-designes';
 import { DocumentEmplacements } from '../document-emplacements/document-emplacements';
+import { OptionChoix } from '../../../core/choix-recherche/choix-recherche';
+import { cheminsParId } from '../../../core/choix-recherche/chemin-dossier';
 import { LecteurMedia } from '../lecteur-media/lecteur-media';
 import { ModulesService } from '../../../core/modules.service';
 
@@ -114,6 +116,16 @@ export class DocumentDetail implements OnInit, OnDestroy {
   /** Index obligatoires encore vides dans la saisie : l'envoi serait refusé. */
   readonly indexObligatoiresVides = computed(() =>
     this.champs().filter(c => c.obligatoire && !this.valeurSaisie(c).trim()));
+
+  /** Chemin complet des dossiers visibles, reçu du bloc « Emplacements ». */
+  private readonly chemins = signal(new Map<string, string>());
+  dossiersConnus(dossiers: OptionChoix[]): void { this.chemins.set(cheminsParId(dossiers)); }
+
+  /** Où est rangé le document : chemin complet du dossier et type ; ce que dit le serveur sans chemin connu. */
+  chemin(d: DocumentItem): string {
+    const dossier = d.workspace && this.chemins().get(d.workspace.id);
+    return dossier ? [dossier, d.typeDocument?.label].filter(Boolean).join(' / ') : d.chemin;
+  }
 
   chargement = signal(true);
   introuvable = signal(false);

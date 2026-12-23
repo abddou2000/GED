@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { API_BASE } from '../../core/api';
+import { OptionChoix } from '../../core/choix-recherche/choix-recherche';
 
 /** Clé d'API telle que l'expose le serveur : jamais le secret ni son empreinte. */
 export interface CleApi {
@@ -106,7 +107,7 @@ export class ClesApiService {
   }
 
   /** Espaces et dossiers proposés dans l'éditeur de portée. */
-  noeuds(): Observable<{ id: string; name: string }[]> {
-    return this.http.get<{ id: string; name: string }[]>(`${API_BASE}/workspaces/for-select`);
+  noeuds(): Observable<OptionChoix[]> {
+    return this.http.get<OptionChoix[]>(`${API_BASE}/workspaces/for-select`);
   }
 }

@@ -44,7 +44,9 @@ describe('RecherchePleinTexte', () => {
     const f = TestBed.createComponent(RecherchePleinTexte);
     f.detectChanges();
     serveur.expectOne(r => r.url === `${API_BASE}/type-documents`).flush({ content: [], total: 0 });
-    serveur.expectOne(r => r.url === `${API_BASE}/workspaces`).flush({ content: [], total: 0 });
+    serveur.expectOne(`${API_BASE}/workspaces/for-select`).flush([
+      { id: 'a25', name: '2025', chemin: "Appels d'offres › 2025" }, { id: 'm25', name: '2025', chemin: 'Marchés › 2025' },
+    ]);
     f.detectChanges();
     return f;
   }
@@ -54,6 +56,11 @@ describe('RecherchePleinTexte', () => {
     f.componentInstance.lancer();
     f.detectChanges();
   }
+
+  it('propose les dossiers par leur chemin : deux « 2025 » se distinguent', () => {
+    const options = [...(ouvrir().nativeElement as HTMLElement).querySelectorAll('select[name=espace] option')];
+    expect(options.map(o => o.textContent?.trim())).toEqual(['Tous', "Appels d'offres › 2025", 'Marchés › 2025']);
+  });
 
   it('T-050 : demande 50 résultats par page par défaut, sélecteur plafonné à 200', () => {
     const f = ouvrir();

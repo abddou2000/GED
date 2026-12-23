@@ -167,6 +167,20 @@ describe('DocumentList', () => {
       expect(f.nativeElement.querySelector('.effacer-filtres')).toBeNull();
     });
 
+    it('colonne « Espace de travail » : le dossier et où il se trouve, deux « 2025 » se distinguent', async () => {
+      const { f, routeur } = await ecran();
+      await routeur.navigateByUrl('/televerser?type=t1');
+      await stable(f);
+      serveur.expectOne(r => r.url === `${API_BASE}/documents`).flush(page([
+        { ...DOC, id: 'd1', workspace: { id: 'a25', label: '2025' } },
+        { ...DOC, id: 'd2', workspace: { id: 'm25', label: '2025' } },
+        { ...DOC, id: 'd3', workspace: { id: 'x', label: 'Hors de vos droits' } }]));
+      await stable(f);
+      const cellules = [...(f.nativeElement as HTMLElement).querySelectorAll('td.mat-column-workspace app-chemin-dossier')];
+      expect(cellules.map(c => [...c.children].map(x => x.textContent)))
+        .toEqual([['2025', "Appels d'offres"], ['2025', 'Marchés'], ['Hors de vos droits']]);
+    });
+
     it("chaque filtre part au serveur, s'ajoute aux autres, et l'URL les porte", async () => {
       const { f, routeur } = await ecran();
       choix(f, 'f-type').valeur.set('t1');

@@ -22,6 +22,7 @@ import { TypeDocumentService } from '../../type-document/type-document.service';
 import { WorkspaceService } from '../../workspace/workspace.service';
 import { EmployeService } from '../../../core/employe.service';
 import { ChoixRecherche, OptionChoix } from '../../../core/choix-recherche/choix-recherche';
+import { CheminDossier, cheminsParId } from '../../../core/choix-recherche/chemin-dossier';
 import { DocumentUpload } from '../document-upload/document-upload';
 import { ConfirmService } from '../../../core/confirm.service';
 import { NotifyService } from '../../../core/notify.service';
@@ -41,7 +42,7 @@ import { messageErreur } from '../../../core/probleme';
     SelectionToggle,
     FormsModule, MatTableModule, MatPaginatorModule, MatSortModule, MatButtonModule,
     MatIconModule, MatCheckboxModule, MatTooltipModule, MatDialogModule, SkeletonTable, ColumnPicker, RouterLink,
-    ChoixRecherche,
+    ChoixRecherche, CheminDossier,
   ],
   templateUrl: './document-list.html',
   styleUrl: './document-list.scss',
@@ -97,6 +98,8 @@ export class DocumentList implements OnInit {
   });
   readonly types = signal<OptionChoix[]>([]);
   readonly dossiers = signal<OptionChoix[]>([]);
+  /** Chemin complet de chaque dossier visible : la colonne « Espace de travail » dit où il se trouve. */
+  readonly chemins = computed(() => cheminsParId(this.dossiers()));
   readonly createurs = signal<OptionChoix[]>([]);
   /**
    * Cle des preferences de colonnes. Reprend le nom d'ecran de l'application
@@ -111,9 +114,9 @@ export class DocumentList implements OnInit {
     { cle: 'name', libelle: 'Nom' },
     { cle: 'size', libelle: 'Taille', masqueeParDefaut: true },
     { cle: 'extension', libelle: 'Extension', masqueeParDefaut: true },
-    /* Le chemin repete mot pour mot « Espace de travail / Type de document » :
-       la meme information sur trois colonnes. Masque par defaut, il reste
-       disponible dans le selecteur de colonnes. */
+    /* La colonne « Espace de travail » dit deja ou se trouve le dossier. Le
+       chemin sur une seule ligne, masque par defaut, reste disponible dans le
+       selecteur de colonnes. */
     { cle: 'chemin', libelle: 'Chemin', masqueeParDefaut: true },
     /* Date du document (socle commun) : distincte de la date de dépôt, c'est
        elle que « la recherche et les tris » retiennent (ANO-F-006). */

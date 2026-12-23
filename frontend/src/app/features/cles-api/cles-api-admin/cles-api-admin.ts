@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -6,6 +6,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { NotifyService } from '../../../core/notify.service';
 import { erreursParChamp, messageErreur } from '../../../core/probleme';
+import { ChoixRecherche, OptionChoix } from '../../../core/choix-recherche/choix-recherche';
+import { cheminsParId } from '../../../core/choix-recherche/chemin-dossier';
 import {
   ApplicationApi, ApplicationRequest, CleApi, ClesApiService, LignePortee, OPERATIONS_API, OperationApi,
 } from '../cles-api.service';
@@ -16,14 +18,16 @@ import {
  * révocation des clés ; clés proches de l'expiration signalées.
  *
  * <p>Portée d'une clé (vague 4) : espaces ou dossiers, sous-arborescence
- * comprise, et opérations permises ; sans portée, la clé n'accède à rien.
+ * comprise, et opérations permises ; sans portée, la clé n'accède à rien. Les
+ * dossiers s'affichent et se cherchent par leur chemin complet : choisir le
+ * mauvais « 2025 » ouvrirait les mauvais documents (remarque MMED du 23/12/2026).
  *
  * <p>La valeur complète d'une clé n'est montrée qu'une fois, juste après sa
  * génération : elle n'est ni conservée par le serveur ni relisible ensuite.
  */
 @Component({
   selector: 'app-cles-api-admin',
-  imports: [FormsModule, DatePipe, MatButtonModule, MatIconModule, MatTooltipModule],
+  imports: [FormsModule, DatePipe, MatButtonModule, MatIconModule, MatTooltipModule, ChoixRecherche],
   templateUrl: './cles-api-admin.html',
   styleUrl: './cles-api-admin.scss',
 })
@@ -52,8 +56,13 @@ export class ClesApiAdmin implements OnInit {
   /** Clé dont la portée est en cours d'édition, et sa portée de travail. */
   porteeOuverte = signal<string | null>(null);
   portee = signal<LignePortee[]>([]);
-  noeuds = signal<{ id: string; name: string }[]>([]);
-  noeudAjoute = '';
+  noeuds = signal<OptionChoix[]>([]);
+  readonly chemins = computed(() => cheminsParId(this.noeuds()));
+  /** Dossiers qui ne sont pas encore dans la portée. */
+  readonly ajoutables = computed(() => {
+    const presents = new Set(this.portee().map(l => l.noeudId));
+    return this.noeuds().filter(n => !presents.has(n.id));
+  });
 
   ngOnInit(): void {
     this.charger();
@@ -161,11 +170,12 @@ export class ClesApiAdmin implements OnInit {
     });
   }
 
-  ajouterNoeud(): void {
-    const n = this.noeuds().find(x => x.id === this.noeudAjoute);
-    if (!n || this.portee().some(l => l.noeudId === n.id)) return;
+  /** Dossier choisi dans la liste : il entre aussitôt dans la portée, et le champ se vide pour le suivant. */
+  ajouterNoeud(id: string | null, champ: ChoixRecherche): void {
+    const n = this.noeuds().find(x => x.id === id);
+    if (!n) return;
     this.portee.update(p => [...p, { noeudId: n.id, noeud: n.name, operations: ['CONSULTATION'] }]);
-    this.noeudAjoute = '';
+    champ.effacer();
   }
 
   retirerNoeud(noeudId: string): void {

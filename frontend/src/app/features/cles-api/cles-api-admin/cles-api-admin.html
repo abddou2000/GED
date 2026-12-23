@@ -96,7 +96,7 @@
                     opérations permises. Sans portée, la clé n'accède à rien.</p>
                   @for (l of portee(); track l.noeudId) {
                     <div class="ligne-portee">
-                      <span class="noeud">{{ l.noeud || l.noeudId }}</span>
+                      <span class="noeud">{{ chemins().get(l.noeudId) || l.noeud || l.noeudId }}</span>
                       <span class="ops">
                         @for (op of operations; track op) {
                           <label><input type="checkbox" [checked]="l.operations.includes(op)"
@@ -109,11 +109,9 @@
                     <p class="vide">Aucun espace : la clé n'accède à rien.</p>
                   }
                   <div class="ajout-portee">
-                    <select [(ngModel)]="noeudAjoute" [name]="'noeud-' + c.id">
-                      <option value="">Ajouter un espace ou un dossier…</option>
-                      @for (n of noeuds(); track n.id) { <option [value]="n.id">{{ n.name }}</option> }
-                    </select>
-                    <button mat-stroked-button (click)="ajouterNoeud()" [disabled]="!noeudAjoute">Ajouter</button>
+                    <app-choix-recherche #ajout libelle="Espace ou dossier à ajouter"
+                                         invite="Ajouter un espace ou un dossier… (tapez pour chercher)"
+                                         [options]="ajoutables()" (valeurChange)="ajouterNoeud($event, ajout)"></app-choix-recherche>
                     <button mat-flat-button color="primary" (click)="enregistrerPortee(c.id)">Enregistrer la portée</button>
                   </div>
                 </td>

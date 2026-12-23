@@ -82,13 +82,13 @@
    en-tete, qui passait sur deux lignes et faisait respirer toutes les
    lignes du tableau. En proportions, chaque colonne recoit ce que son
    contenu demande, et le surplus se repartit au lieu de s'accumuler. */
-.doc-table .mat-column-name { width: 26%; min-width: 200px; }
+.doc-table .mat-column-name { width: 23%; min-width: 200px; }
 .doc-table .mat-column-createdAt { width: 11%; min-width: 124px; }
 .doc-table .mat-column-createdBy { width: 13%; min-width: 140px; }
-.doc-table .mat-column-workspace { width: 14%; min-width: 140px; }
+.doc-table .mat-column-workspace { width: 20%; min-width: 190px; }
 .doc-table .mat-column-type { width: 13%; min-width: 130px; }
 .doc-table .mat-column-expiration { width: 11%; min-width: 124px; }
-.doc-table .mat-column-etiquettes { width: 12%; min-width: 110px; }
+.doc-table .mat-column-etiquettes { width: 9%; min-width: 110px; }
 
 /* Dates : chiffres a chasse fixe, elles s'alignent en colonne au lieu de
    danser d'une ligne a l'autre. */

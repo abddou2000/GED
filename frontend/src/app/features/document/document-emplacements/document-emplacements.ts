@@ -101,6 +101,8 @@ export class DocumentEmplacements implements OnInit {
   readonly lectureSeule = input(false);
   /** La fiche à jour après une opération : l'appelant la recharge. */
   readonly modifie = output<void>();
+  /** Dossiers visibles et leurs chemins, une fois reçus : l'en-tête de la fiche les affiche aussi. */
+  readonly dossiersConnus = output<OptionChoix[]>();
 
   dossiers = signal<OptionChoix[]>([]);
   /**
@@ -114,7 +116,10 @@ export class DocumentEmplacements implements OnInit {
   readonly cibleRattachement = signal<string | null>(null);
 
   ngOnInit(): void {
-    this.espaces.forSelect().subscribe({ next: l => this.dossiers.set(l), error: () => this.dossiers.set([]) });
+    this.espaces.forSelect().subscribe({
+      next: l => { this.dossiers.set(l); this.dossiersConnus.emit(l); },
+      error: () => this.dossiers.set([]),
+    });
     const dossier = this.doc().workspace?.id;
     if (dossier && !this.peut('DEPLACER') && this.peut('DEPOSER')) this.chargerEspaceEchange(dossier);
   }

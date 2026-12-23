@@ -4,6 +4,8 @@ import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { ConfirmService } from '../../../core/confirm.service';
 import { NotifyService } from '../../../core/notify.service';
+import { ChoixRecherche } from '../../../core/choix-recherche/choix-recherche';
+import { cheminsParId } from '../../../core/choix-recherche/chemin-dossier';
 import {
   DroitsService, HabilitationVue, IdentiteAdmin, LienRepris, Option, RoleVue, TypeSujet,
 } from '../droits.service';
@@ -18,10 +20,13 @@ type Portee = 'GLOBALE' | 'NOEUD' | 'DOCUMENT';
  *
  * <p>Une identité provisionnée sans rôle y apparaît signalée : lui attribuer
  * un premier rôle, c'est une habilitation de portée globale ou sur un espace.
+ *
+ * <p>Les dossiers s'affichent et se cherchent par leur chemin complet (remarque
+ * MMED du 23/12/2026) : un droit ne se pose pas sur le mauvais « 2025 ».
  */
 @Component({
   selector: 'app-habilitations-admin',
-  imports: [MatIconModule, FormsModule, DatePipe],
+  imports: [MatIconModule, FormsModule, DatePipe, ChoixRecherche],
   template: `
     <div class="page">
       <header class="entete">
@@ -50,7 +55,7 @@ type Portee = 'GLOBALE' | 'NOEUD' | 'DOCUMENT';
             <tbody>
               @for (l of liensRepris(); track l.groupeId + l.noeudId) {
                 <tr>
-                  <td>{{ l.groupe }}</td><td>{{ l.noeud }}</td>
+                  <td>{{ l.groupe }}</td><td>{{ chemins().get(l.noeudId) || l.noeud }}</td>
                   <td>{{ l.habilitationPosee ? 'oui' : 'non' }}</td>
                   <td><button type="button" class="lien" (click)="preparer(l)">Préparer l'attribution</button></td>
                 </tr>
@@ -89,12 +94,9 @@ type Portee = 'GLOBALE' | 'NOEUD' | 'DOCUMENT';
             </select>
           </label>
           @if (portee === 'NOEUD') {
-            <label>Nœud
-              <select [(ngModel)]="noeudId">
-                <option value="">—</option>
-                @for (n of noeuds(); track n.id) { <option [value]="n.id">{{ n.name }}</option> }
-              </select>
-            </label>
+            <div class="dossier">Espace ou dossier
+              <app-choix-recherche libelle="Espace ou dossier" [options]="noeuds()" [(valeur)]="noeudId"></app-choix-recherche>
+            </div>
             <label class="case"><input type="checkbox" [(ngModel)]="rupture" /> Rupture d'héritage</label>
           }
           @if (portee === 'DOCUMENT') {
@@ -127,7 +129,7 @@ type Portee = 'GLOBALE' | 'NOEUD' | 'DOCUMENT';
                 <td>@if (h.roleLibelle) { {{ h.roleLibelle }} } @else { <em>aucun</em> }
                     @if (h.ruptureHeritage) { <span class="marque">rupture</span> }</td>
                 <td>{{ h.noeudId ? 'Nœud' : h.documentId ? 'Document' : 'Globale' }}</td>
-                <td>{{ h.noeudLibelle || h.documentLibelle || '—' }}</td>
+                <td>{{ cible(h) || '—' }}</td>
                 <td>{{ h.creeLe | date:'dd/MM/yyyy HH:mm' }}</td>
                 <td><button type="button" class="retirer" (click)="retirer(h)">Retirer</button></td>
               </tr>
@@ -149,6 +151,7 @@ export class HabilitationsAdmin implements OnInit {
   protected identites = signal<IdentiteAdmin[]>([]);
   protected groupes = signal<Option[]>([]);
   protected noeuds = signal<Option[]>([]);
+  protected readonly chemins = computed(() => cheminsParId(this.noeuds()));
   protected roles = signal<RoleVue[]>([]);
   protected documents = signal<Option[]>([]);
   protected habilitations = signal<HabilitationVue[]>([]);
@@ -158,7 +161,7 @@ export class HabilitationsAdmin implements OnInit {
   protected sujetType: TypeSujet = 'UTILISATEUR';
   protected sujetId = '';
   protected portee: Portee = 'GLOBALE';
-  protected noeudId = '';
+  protected readonly noeudId = signal<string | null>(null);
   protected documentId = '';
   protected roleId = '';
   protected rupture = false;
@@ -178,7 +181,7 @@ export class HabilitationsAdmin implements OnInit {
     this.sujetType = 'GROUPE';
     this.sujetId = l.groupeId;
     this.portee = 'NOEUD';
-    this.noeudId = l.noeudId;
+    this.noeudId.set(l.noeudId);
     this.rupture = false;
     this.filtrer();
   }
@@ -197,6 +200,11 @@ export class HabilitationsAdmin implements OnInit {
     });
   }
 
+  /** Dossier (par son chemin complet) ou document visé ; vide pour une portée globale. */
+  protected cible(h: HabilitationVue): string {
+    return (h.noeudId && this.chemins().get(h.noeudId)) || h.noeudLibelle || h.documentLibelle || '';
+  }
+
   protected chercherDocuments(): void {
     if (this.rechercheDoc.trim().length < 2) return;
     this.droits.documents(this.rechercheDoc.trim()).subscribe(l => this.documents.set(l));
@@ -204,7 +212,7 @@ export class HabilitationsAdmin implements OnInit {
 
   protected valide(): boolean {
     if (!this.sujetId) return false;
-    if (this.portee === 'NOEUD' && !this.noeudId) return false;
+    if (this.portee === 'NOEUD' && !this.noeudId()) return false;
     if (this.portee === 'DOCUMENT' && !this.documentId) return false;
     const rupture = this.portee === 'NOEUD' && this.rupture;
     return !!this.roleId || rupture;
@@ -215,7 +223,7 @@ export class HabilitationsAdmin implements OnInit {
       sujetType: this.sujetType,
       sujetId: this.sujetId,
       roleId: this.roleId || null,
-      noeudId: this.portee === 'NOEUD' ? this.noeudId : null,
+      noeudId: this.portee === 'NOEUD' ? this.noeudId() : null,
       documentId: this.portee === 'DOCUMENT' ? this.documentId : null,
       ruptureHeritage: this.portee === 'NOEUD' && this.rupture,
     }).subscribe({
@@ -232,7 +240,7 @@ export class HabilitationsAdmin implements OnInit {
   protected retirer(h: HabilitationVue): void {
     this.confirm.ask({
       title: 'Retirer l\'attribution',
-      message: `Retirer ${h.roleLibelle ?? 'la rupture'} à ${h.sujetLibelle} (${h.noeudLibelle || h.documentLibelle || 'portée globale'}) ? L'effet est immédiat.`,
+      message: `Retirer ${h.roleLibelle ?? 'la rupture'} à ${h.sujetLibelle} (${this.cible(h) || 'portée globale'}) ? L'effet est immédiat.`,
       confirmLabel: 'Retirer',
       danger: true,
     }).subscribe(ok => {
