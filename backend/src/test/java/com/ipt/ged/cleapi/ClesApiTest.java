@@ -10,10 +10,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.concurrent.DelegatingSecurityContextExecutorService;
+import org.springframework.security.test.context.TestSecurityContextHolder;
 import org.springframework.security.test.context.support.WithUserDetails;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
@@ -22,6 +26,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
@@ -50,6 +58,8 @@ class ClesApiTest {
     @Autowired private ObjectMapper om;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PrometheusMeterRegistry prometheus;
+    @Autowired private QuotasCleApi quotas;
+    @Autowired private PlatformTransactionManager transactions;
 
     private record AppEtCle(UUID applicationId, String code, UUID cleId, String cle) {}
 
@@ -202,6 +212,85 @@ class ClesApiTest {
         mvc.perform(post("/api/v1/cles-api/" + a.cleId() + "/regeneration"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value(CodesErreurCleApi.CLE_API_NON_REGENERABLE));
+    }
+
+    @Test
+    @DisplayName("Révocation juste après un appel : la réponse et la base gardent les appels du jour et le dernier appel")
+    void revocationGardeLesCompteurs() throws Exception {
+        AppEtCle a = creer(null, 600, false);
+        assertThat(appeler(a.cle())).isEqualTo(200);
+        assertThat(appeler(a.cle())).isEqualTo(200);
+
+        JsonNode reponse = revoquer(a.cleId());
+        assertThat(reponse.get("appelsDuJour").asLong()).isEqualTo(2);
+        assertThat(reponse.get("derniereUtilisation").isNull()).isFalse();
+        verifierCompteursEnBase(a.cleId(), 2);
+    }
+
+    @Test
+    @DisplayName("Appel admis pendant la révocation : il s'ajoute au compteur, qui ne repart pas de la base")
+    void appelPendantUneRevocation() throws Exception {
+        AppEtCle a = creer(null, 600, false);
+        assertThat(appeler(a.cle())).isEqualTo(200);
+        assertThat(appeler(a.cle())).isEqualTo(200);
+
+        entrelacer(() -> revoquer(a.cleId()), () -> assertThat(appeler(a.cle())).isEqualTo(200));
+        quotas.persister();
+        verifierCompteursEnBase(a.cleId(), 3);
+    }
+
+    @Test
+    @DisplayName("Persistance des compteurs pendant une régénération : l'ancienne clé garde les siens en base")
+    void persistancePendantUneRegeneration() throws Exception {
+        AppEtCle a = creer(null, 600, false);
+        assertThat(appeler(a.cle())).isEqualTo(200);
+
+        entrelacer(() -> regenerer(a.cleId()), Executors.callable(quotas::persister));
+        verifierCompteursEnBase(a.cleId(), 1);
+    }
+
+    @Test
+    @DisplayName("Révocation pendant une régénération : l'ancienne clé reste révoquée")
+    void revocationPendantUneRegeneration() throws Exception {
+        AppEtCle a = creer(null, 600, false);
+
+        entrelacer(() -> regenerer(a.cleId()), () -> revoquer(a.cleId()));
+        assertThat(appeler(a.cle())).isEqualTo(401);
+    }
+
+    private JsonNode revoquer(UUID cleId) throws Exception {
+        return json(mvc.perform(post("/api/v1/cles-api/" + cleId + "/revocation").contentType(APPLICATION_JSON)
+                .content("{\"motif\":\"Clé exposée dans un journal\"}")).andExpect(status().isOk()).andReturn());
+    }
+
+    private JsonNode regenerer(UUID cleId) throws Exception {
+        return json(mvc.perform(post("/api/v1/cles-api/" + cleId + "/regeneration"))
+                .andExpect(status().isCreated()).andReturn());
+    }
+
+    private void verifierCompteursEnBase(UUID cleId, long appelsDuJour) {
+        Map<String, Object> ligne = jdbc.queryForMap(
+                "SELECT quota_jour_appels, derniere_utilisation FROM cle_api WHERE id = ?", cleId);
+        assertThat(ligne.get("quota_jour_appels")).isEqualTo(appelsDuJour);
+        assertThat(ligne.get("derniere_utilisation")).isNotNull();
+    }
+
+    /** Joue {@code simultanee} dans un autre fil, entre la fin de {@code operation} et sa validation en base. */
+    private void entrelacer(Callable<?> operation, Callable<?> simultanee) {
+        ExecutorService autreFil = new DelegatingSecurityContextExecutorService(
+                Executors.newSingleThreadExecutor(), TestSecurityContextHolder.getContext());
+        try {
+            new TransactionTemplate(transactions).executeWithoutResult(statut -> {
+                try {
+                    operation.call();
+                    autreFil.submit(simultanee).get(10, TimeUnit.SECONDS);
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+        } finally {
+            autreFil.shutdownNow();
+        }
     }
 
     @Test

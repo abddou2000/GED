@@ -9,6 +9,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.Getter;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import lombok.NoArgsConstructor;
@@ -25,8 +26,15 @@ import java.util.UUID;
  * l'identifiant (public) et l'empreinte SHA-256 du secret sont conservés : le
  * secret, affiché une seule fois à la génération, ne peut plus être relu, même
  * par l'Administrateur.
+ *
+ * <p>Seules les colonnes modifiées sont mises à jour ({@code @DynamicUpdate}) :
+ * les compteurs sont écrits à part, en JDBC ({@link QuotasCleApi#persister()}),
+ * et une révocation peut être validée pendant une régénération. Réécrire toute
+ * la ligne remettrait les valeurs lues au chargement : compteurs perdus,
+ * révocation annulée.
  */
 @Entity
+@DynamicUpdate
 @Table(name = "cle_api")
 @Getter
 @Setter

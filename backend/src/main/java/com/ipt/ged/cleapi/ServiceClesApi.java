@@ -197,7 +197,7 @@ public class ServiceClesApi {
         if (!c.revoquee()) {
             c.setRevoqueeLe(horloge.instant());
             c.setMotifRevocation(motif);
-            quotas.oublier(c.getId());
+            quotas.reporterSur(c);
             Map<String, Object> apres = traceCle(c);
             apres.put("motif", motif);
             journal.action(ActionAudit.CLE_API_REVOQUEE, "APPLICATION", c.getApplication().getId(), null, apres);

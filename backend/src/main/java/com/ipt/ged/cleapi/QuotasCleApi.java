@@ -116,10 +116,22 @@ public class QuotasCleApi {
         }
     }
 
-    /** Oublie le compteur d'une clé (révocation) ; persiste d'abord. */
-    void oublier(UUID cleId) {
-        persister();
-        compteurs.remove(cleId);
+    /**
+     * Reporte sur la clé les valeurs de son compteur, en avance sur la base
+     * jusqu'au prochain {@link #persister()} : la révocation les écrit dans sa
+     * propre transaction.
+     *
+     * <p>Le compteur reste en mémoire. Retiré avant la validation, il serait
+     * recréé depuis la base, donc trop bas, par un appel encore admis.
+     */
+    void reporterSur(CleApi cle) {
+        Compteur c = compteurs.get(cle.getId());
+        if (c == null) return;
+        synchronized (c) {
+            cle.setQuotaJourDate(c.jour);
+            cle.setQuotaJourAppels(c.appelsJour);
+            cle.setDerniereUtilisation(c.derniereUtilisation);
+        }
     }
 
     /** Appels comptés aujourd'hui pour une clé (écran d'administration). */
