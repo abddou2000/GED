@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.IntSupplier;
 
 public interface SessionRepository extends JpaRepository<SessionUtilisateur, UUID> {
 
@@ -29,19 +30,45 @@ public interface SessionRepository extends JpaRepository<SessionUtilisateur, UUI
               and s.consommeLe is null and s.expireLe > :maintenant""")
     boolean familleActive(@Param("famille") UUID famille, @Param("maintenant") Instant maintenant);
 
+    /** Ferme une session, jeton émis par un renouvellement simultané compris. Rend le nombre de lignes révoquées. */
+    default int revoquerFamille(UUID famille, MotifRevocation motif, Instant instant) {
+        return jusquAuDernier(() -> revoquerLignesFamille(famille, motif, instant));
+    }
+
+    /** Ferme toutes les sessions d'un utilisateur, comme {@link #revoquerFamille}. */
+    default int revoquerUtilisateur(UUID utilisateur, MotifRevocation motif, Instant instant) {
+        return jusquAuDernier(() -> revoquerLignesUtilisateur(utilisateur, motif, instant));
+    }
+
+    /**
+     * Répète la révocation jusqu'à ne plus trouver de ligne ouverte. Un
+     * renouvellement en cours la fait attendre puis ajoute le jeton suivant, que
+     * la requête déjà lancée ne voit pas : en un seul passage, la session
+     * resterait ouverte.
+     */
+    private static int jusquAuDernier(IntSupplier revocation) {
+        int total = 0;
+        for (int n = revocation.getAsInt(); n > 0; n = revocation.getAsInt()) {
+            total += n;
+        }
+        return total;
+    }
+
+    /** Un seul passage : appeler {@link #revoquerFamille}. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
            update SessionUtilisateur s set s.revoqueeLe = :instant, s.motifRevocation = :motif
             where s.familleId = :famille and s.revoqueeLe is null""")
-    int revoquerFamille(@Param("famille") UUID famille, @Param("motif") MotifRevocation motif,
-                        @Param("instant") Instant instant);
+    int revoquerLignesFamille(@Param("famille") UUID famille, @Param("motif") MotifRevocation motif,
+                              @Param("instant") Instant instant);
 
+    /** Un seul passage : appeler {@link #revoquerUtilisateur}. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
            update SessionUtilisateur s set s.revoqueeLe = :instant, s.motifRevocation = :motif
             where s.utilisateurId = :utilisateur and s.revoqueeLe is null""")
-    int revoquerUtilisateur(@Param("utilisateur") UUID utilisateur, @Param("motif") MotifRevocation motif,
-                            @Param("instant") Instant instant);
+    int revoquerLignesUtilisateur(@Param("utilisateur") UUID utilisateur, @Param("motif") MotifRevocation motif,
+                                  @Param("instant") Instant instant);
 
     /** Jetons courants encore valables d'un utilisateur : une ligne par session ouverte. */
     @Query("""
