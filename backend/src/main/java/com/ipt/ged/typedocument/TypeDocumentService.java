@@ -138,7 +138,7 @@ public class TypeDocumentService {
 
     @Transactional
     public TypeDocumentResponse update(UUID id, TypeDocumentRequest req) {
-        TypeDocument t = load(id);
+        TypeDocument t = repo.findByIdPourEcriture(id).orElseThrow(() -> introuvable(id));
         // Même forme que la réponse (version du plan comprise) : l'audit ne
         // relève que ce qui a réellement changé.
         TypeDocumentResponse avant = reponse(t);
@@ -282,8 +282,11 @@ public class TypeDocumentService {
     /* ---------- privé ---------- */
 
     private TypeDocument load(UUID id) {
-        return repo.findById(id)
-                .orElseThrow(() -> new EntityNotFoundException("Type de document introuvable : " + id));
+        return repo.findById(id).orElseThrow(() -> introuvable(id));
+    }
+
+    private static EntityNotFoundException introuvable(UUID id) {
+        return new EntityNotFoundException("Type de document introuvable : " + id);
     }
 
     private void apply(TypeDocument t, TypeDocumentRequest req) {

@@ -9,6 +9,7 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.util.UUID;
 
@@ -16,8 +17,14 @@ import java.util.UUID;
  * Type de document : définit, pour un espace de travail, un genre de document
  * autorisé et ses contraintes de dépôt (formats + taille max), avec le plan
  * d'indexation à appliquer. Reproduit {@code TypeDeDocument} de CCISTTA.
+ *
+ * <p>Seules les colonnes modifiées sont mises à jour ({@code @DynamicUpdate}) :
+ * désactivation, règle de workflow et modification du type sont des actions
+ * séparées. Réécrire toute la ligne remettrait les valeurs lues au chargement et
+ * annulerait celle qui vient d'être validée.
  */
 @Entity
+@DynamicUpdate
 @Table(name = "type_document")
 @Getter
 @Setter
