@@ -2,13 +2,17 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ChangeDetectorRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatDialog, MatDialogConfig, MatDialogRef } from '@angular/material/dialog';
 import { MatIconRegistry } from '@angular/material/icon';
-import { DomSanitizer } from '@angular/platform-browser';
+import { By, DomSanitizer } from '@angular/platform-browser';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { API_BASE } from '../../../core/api';
 import { AuthService } from '../../../core/auth.service';
+import { ChoixRecherche } from '../../../core/choix-recherche/choix-recherche';
 import { GED_ICONS } from '../../../core/ged-icons';
+import { ApercuDocument } from '../apercu-document/apercu-document';
 import { DocumentItem } from '../document.model';
 import { DocumentList } from './document-list';
 
@@ -121,5 +125,145 @@ describe('DocumentList', () => {
     expect(libellesBoutons(el)).toContain('Supprimer');
     selectionner(f);
     expect((el.querySelector('button.bulk') as HTMLButtonElement)?.textContent).toContain('Supprimer (1)');
+  });
+
+  /* Remarques MMED du 23/12/2026 : « il n'y a pas de filtre, c'est très difficile de trouver un document ». */
+  describe('filtres', () => {
+    const page = (content: DocumentItem[]) => ({ content, total: content.length, page: 0, size: 10, totalPages: 1 });
+
+    async function stable(f: ComponentFixture<DocumentList>): Promise<void> {
+      f.detectChanges();
+      await f.whenStable();
+      f.detectChanges();
+    }
+
+    /** Écran ouvert dans le routeur, listes de choix servies. */
+    async function ecran(url = '/televerser'): Promise<{ f: ComponentFixture<DocumentList>; routeur: Router }> {
+      const harnais = await RouterTestingHarness.create();
+      const instance = await harnais.navigateByUrl(url, DocumentList);
+      const f = harnais.fixture as unknown as ComponentFixture<DocumentList>;
+      serveur.expectOne(r => r.url === `${API_BASE}/documents`).flush(page([DOC]));
+      serveur.expectOne(`${API_BASE}/type-documents/for-select`).flush([{ id: 't1', name: 'CPS' }, { id: 't2', name: 'RC' }]);
+      serveur.expectOne(`${API_BASE}/workspaces/for-select`).flush([
+        { id: 'a25', name: '2025', chemin: "Appels d'offres › 2025" }, { id: 'm25', name: '2025', chemin: 'Marchés › 2025' }]);
+      serveur.expectOne(r => r.url === `${API_BASE}/employes`).flush([
+        { id: 'e1', firstName: 'Sara', lastName: 'Bennani', fullName: 'Sara Bennani', utilisateurId: 'u1' },
+        { id: 'e2', firstName: 'Sans', lastName: 'Compte', fullName: 'Sans Compte', utilisateurId: null }]);
+      void instance;
+      await stable(f);
+      return { f, routeur: TestBed.inject(Router) };
+    }
+
+    beforeEach(() => TestBed.inject(Router).resetConfig([{ path: 'televerser', component: DocumentList }]));
+
+    const choix = (f: ComponentFixture<unknown>, classe: string) =>
+      f.debugElement.query(By.css(`app-choix-recherche.${classe}`)).componentInstance as ChoixRecherche;
+
+    it('propose les types, les dossiers par leur chemin et les personnes qui ont un compte', async () => {
+      const { f } = await ecran();
+      expect(choix(f, 'f-type').options().map(o => o.name)).toEqual(['CPS', 'RC']);
+      expect(choix(f, 'f-dossier').options().map(o => o.chemin)).toEqual(["Appels d'offres › 2025", 'Marchés › 2025']);
+      expect(choix(f, 'f-createur').options()).toEqual([{ id: 'u1', name: 'Sara Bennani' }]);
+      expect(f.nativeElement.querySelector('.effacer-filtres')).toBeNull();
+    });
+
+    it("chaque filtre part au serveur, s'ajoute aux autres, et l'URL les porte", async () => {
+      const { f, routeur } = await ecran();
+      choix(f, 'f-type').valeur.set('t1');
+      await stable(f);
+      let p = serveur.expectOne(r => r.url === `${API_BASE}/documents`);
+      expect(p.request.params.get('typeDocumentId')).toBe('t1');
+      expect(p.request.params.has('workspaceId')).toBe(false);
+      p.flush(page([DOC]));
+
+      choix(f, 'f-dossier').valeur.set('a25');
+      await stable(f);
+      p = serveur.expectOne(r => r.url === `${API_BASE}/documents`);
+      expect(p.request.params.get('typeDocumentId')).toBe('t1');
+      expect(p.request.params.get('workspaceId')).toBe('a25');
+      expect(p.request.params.get('sousDossiers')).toBe('true');   // le dossier et tout ce qu'il contient
+      p.flush(page([DOC]));
+
+      const du = f.nativeElement.querySelector('input.f-du') as HTMLInputElement;
+      du.value = '2025-03-01';
+      du.dispatchEvent(new Event('change'));
+      await stable(f);
+      p = serveur.expectOne(r => r.url === `${API_BASE}/documents`);
+      expect(p.request.params.get('dateDocumentDu')).toBe('2025-03-01');
+      p.flush(page([DOC]));
+
+      choix(f, 'f-createur').valeur.set('u1');
+      await stable(f);
+      p = serveur.expectOne(r => r.url === `${API_BASE}/documents`);
+      expect(p.request.params.get('deposantUtilisateurId')).toBe('u1');
+      p.flush(page([]));
+      await stable(f);
+      expect(routeur.url).toBe('/televerser?type=t1&dossier=a25&du=2025-03-01&createur=u1');
+      expect(f.nativeElement.querySelector('.effacer-filtres').textContent).toContain('Effacer (4)');
+      expect(f.nativeElement.textContent).toContain('Aucun document ne correspond aux filtres');
+
+      (f.nativeElement.querySelector('.effacer-filtres') as HTMLButtonElement).click();
+      await stable(f);
+      p = serveur.expectOne(r => r.url === `${API_BASE}/documents`);
+      for (const n of ['typeDocumentId', 'workspaceId', 'sousDossiers', 'dateDocumentDu', 'deposantUtilisateurId']) {
+        expect(p.request.params.has(n)).toBe(false);
+      }
+      expect(routeur.url).toBe('/televerser');
+      expect(choix(f, 'f-dossier').valeur()).toBeNull();
+    });
+
+    it("lien ou retour d'une fiche : les filtres de l'URL sont repris ; la corbeille n'en a pas", async () => {
+      const harnais = await RouterTestingHarness.create();
+      await harnais.navigateByUrl('/televerser?dossier=m25&au=2025-12-31', DocumentList);
+      const p = serveur.expectOne(r => r.url === `${API_BASE}/documents`);
+      expect(p.request.params.get('workspaceId')).toBe('m25');
+      expect(p.request.params.get('dateDocumentAu')).toBe('2025-12-31');
+      p.flush(page([DOC]));
+
+      await harnais.navigateByUrl('/televerser?trashed=1&dossier=m25', DocumentList);
+      const c = serveur.expectOne(r => r.url === `${API_BASE}/documents/trashed`);
+      expect(c.request.params.has('workspaceId')).toBe(false);
+      c.flush(page([]));
+      harnais.fixture.detectChanges();
+      expect(harnais.routeNativeElement!.querySelector('.filtres')).toBeNull();
+    });
+
+    it("« Échéance dépassée » s'ajoute aux filtres sans les effacer", async () => {
+      const { f, routeur } = await ecran('/televerser?type=t2');
+      const b = [...f.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>]
+        .find(x => x.textContent?.includes('Échéance dépassée'))!;
+      b.click();
+      await stable(f);
+      const p = serveur.expectOne(r => r.url === `${API_BASE}/documents`);
+      expect(p.request.params.get('echeanceDepassee')).toBe('true');
+      expect(p.request.params.get('typeDocumentId')).toBe('t2');
+      expect(routeur.url).toBe('/televerser?type=t2&echeance=1');
+    });
+
+    it('une année en cours de frappe ne filtre pas ; une réponse tardive ne remplace pas la dernière', async () => {
+      const { f } = await ecran();
+      const c = f.debugElement.query(By.directive(DocumentList)).componentInstance as DocumentList;
+      c.filtrerDate('du', '0002-03-01');
+      await stable(f);
+      serveur.expectNone(r => r.url === `${API_BASE}/documents`);
+
+      c.filtrer({ typeDocumentId: 't1' });
+      await stable(f);
+      const lente = serveur.expectOne(r => r.url === `${API_BASE}/documents`);
+      c.filtrer({ typeDocumentId: 't2' });
+      await stable(f);
+      serveur.expectOne(r => r.url === `${API_BASE}/documents` && r.params.get('typeDocumentId') === 't2')
+        .flush(page([{ ...DOC, id: 'bon', name: 'Bon' }]));
+      lente.flush(page([{ ...DOC, id: 'perime', name: 'Périmé' }]));
+      expect(c.dataSource.data.map(d => d.id)).toEqual(['bon']);
+    });
+  });
+
+  it("l'œil ouvre l'aperçu dans une fenêtre, sans quitter la liste", () => {
+    const f = ouvrir();
+    const ouvrirFenetre = vi.spyOn(f.debugElement.injector.get(MatDialog), 'open').mockReturnValue({} as MatDialogRef<unknown>);
+    (f.nativeElement.querySelector('button.apercu') as HTMLButtonElement).click();
+    expect(ouvrirFenetre.mock.calls[0][0]).toBe(ApercuDocument);
+    expect((ouvrirFenetre.mock.calls[0][1] as MatDialogConfig).data).toEqual(DOC);
   });
 });

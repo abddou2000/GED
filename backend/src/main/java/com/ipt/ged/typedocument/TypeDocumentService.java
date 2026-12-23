@@ -264,19 +264,12 @@ public class TypeDocumentService {
             if (!PerimetreRangement.admet(t, n)) continue;
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", n.getId());
-            m.put("name", chemin(n));
+            m.put("name", com.ipt.ged.workspace.CheminDossier.libelle(n));
             m.put("dossierDuType", t.getWorkspace() != null && t.getWorkspace().getId().equals(n.getId()));
             l.add(m);
         }
         l.sort(java.util.Comparator.comparing(m -> ((String) m.get("name")).toLowerCase(java.util.Locale.ROOT)));
         return l;
-    }
-
-    /** Chemin lisible d'un dossier, de l'espace au dossier. */
-    private static String chemin(WorkSpace n) {
-        java.util.Deque<String> noms = new java.util.ArrayDeque<>();
-        for (WorkSpace e = n; e != null; e = e.getParent()) noms.addFirst(e.getName());
-        return String.join(" › ", noms);
     }
 
     /* ---------- privé ---------- */

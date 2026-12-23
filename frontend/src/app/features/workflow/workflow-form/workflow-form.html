@@ -70,7 +70,7 @@
               <mat-label>Périmètre</mat-label>
               <mat-select formControlName="perimetreNoeudId">
                 <mat-option [value]="null">Emplacement du document</mat-option>
-                @for (n of perimetres(); track n.id) { <mat-option [value]="n.id">{{ n.name }}</mat-option> }
+                @for (n of perimetres(); track n.id) { <mat-option [value]="n.id">{{ n.chemin || n.name }}</mat-option> }
               </mat-select>
             </mat-form-field>
           }

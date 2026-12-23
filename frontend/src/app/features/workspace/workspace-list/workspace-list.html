@@ -251,20 +251,10 @@
             <button mat-menu-item class="act-accent" (click)="archiveOne(n.id)"><mat-icon svgIcon="archive"></mat-icon><span>Archiver / Désarchiver</span></button>
           }
           @if (peutDeplacer()) {
-            <button mat-menu-item class="act-deplacer" [matMenuTriggerFor]="moveMenu"><mat-icon svgIcon="folder-move"></mat-icon><span>Déplacer sous…</span></button>
+            <button mat-menu-item class="act-deplacer" (click)="deplacer(n)"><mat-icon svgIcon="folder-move"></mat-icon><span>Déplacer sous…</span></button>
           }
           @if (peutSupprimer()) {
             <button mat-menu-item class="danger" (click)="remove(n.id, n.name)"><mat-icon svgIcon="delete"></mat-icon><span>Supprimer</span></button>
-          }
-        </mat-menu>
-        <mat-menu #moveMenu="matMenu">
-          @if (peutModifier()) {
-            <button mat-menu-item (click)="moveTo(n.id, null)"><mat-icon svgIcon="home"></mat-icon><span>Racine</span></button>
-          }
-          @for (o of parentOptions(); track o.id) {
-            @if (o.id !== n.id) {
-              <button mat-menu-item (click)="moveTo(n.id, o.id)">{{ o.name }}</button>
-            }
           }
         </mat-menu>
       </div>
@@ -283,10 +273,16 @@
                [style.--rang]="i">
             <span class="tspace"></span>
             <mat-icon class="tfile" svgIcon="nav-type"></mat-icon>
-            <span class="tname">{{ d.name }}</span>
+            <!-- Remarques MMED du 23/12/2026 : le nom ouvre la fiche, l'œil montre le
+                 contenu sans quitter l'arbre. -->
+            <a class="tname lien-document" [routerLink]="['/televerser', d.id]" [matTooltip]="d.fileName">{{ d.name }}</a>
             @if (d.typeDocument) { <span class="chip-marine tchip">{{ d.typeDocument.label }}</span> }
             <span class="tsize">{{ d.sizeLabel }}</span>
-            <button mat-icon-button class="tdots" (click)="telecharger(d)" [disabled]="telechargements().has(d.id)"
+            <button mat-icon-button class="tdots apercu" (click)="apercu(d)" matTooltip="Aperçu"
+                    [attr.aria-label]="'Aperçu de ' + d.name">
+              <mat-icon svgIcon="eye"></mat-icon>
+            </button>
+            <button mat-icon-button class="telecharger" (click)="telecharger(d)" [disabled]="telechargements().has(d.id)"
                     matTooltip="Télécharger" [attr.aria-label]="'Télécharger ' + d.name">
               <mat-icon svgIcon="download"></mat-icon>
             </button>

@@ -180,7 +180,7 @@ export class DocumentDetail implements OnInit, OnDestroy {
     this.service.get(id).subscribe({
       next: d => {
         this.doc.set(d);
-        // Ouverte depuis « Aperçu » d'une liste (?apercu=1) : le document s'affiche aussitôt.
+        // Lien direct vers l'aperçu (?apercu=1) : le document s'affiche aussitôt.
         if (this.route.snapshot?.queryParamMap?.get('apercu') === '1' && this.apercuEtat() === 'ferme') {
           this.basculerApercu();
         }

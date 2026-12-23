@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
 import { MatIconRegistry } from '@angular/material/icon';
 import { DomSanitizer } from '@angular/platform-browser';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
@@ -30,6 +31,7 @@ describe('WorkspaceList — « Modifier » réservé à la gestion des espaces',
         provideRouter([]), provideHttpClient(), provideHttpClientTesting(), provideNoopAnimations(),
         { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({})) } },
         { provide: WorkspaceService, useValue: {
+          dossiersDeplies: signal(new Set<string>()),
           list: () => of({ content: [ESPACE], total: 1, page: 0, size: 50, totalPages: 1 }),
           trashed: () => of({ content: [], total: 0, page: 0, size: 50, totalPages: 0 }),
           tree: () => of([{ id: 'w1', name: 'QA2 Projets', status: 'ACTIF', parentId: null, children: [] }]),

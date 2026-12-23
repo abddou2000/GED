@@ -126,7 +126,7 @@
                 <span class="fico"><mat-icon svgIcon="nav-type"></mat-icon></span>
                 <!-- Une seule ligne, comme la liste des documents : le nom du
                      fichier stocke passe en info-bulle. -->
-                <div class="d-name" [matTooltip]="d.fileName">{{ d.name }}</div>
+                <a class="d-name lien-dossier" [routerLink]="['/televerser', d.id]" [matTooltip]="d.fileName">{{ d.name }}</a>
               </div>
             </td>
           </ng-container>
@@ -147,6 +147,9 @@
           <ng-container matColumnDef="actions">
             <th mat-header-cell *matHeaderCellDef class="c-act">Actions</th>
             <td mat-cell *matCellDef="let d" class="c-act">
+              <button mat-icon-button class="apercu" (click)="apercu(d)" matTooltip="Aperçu" [attr.aria-label]="'Aperçu de ' + d.name">
+                <mat-icon svgIcon="eye"></mat-icon>
+              </button>
               <button mat-icon-button (click)="telecharger(d)" [disabled]="telechargements().has(d.id)" matTooltip="Télécharger" aria-label="Télécharger">
                 <mat-icon svgIcon="download"></mat-icon>
               </button>

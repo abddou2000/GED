@@ -53,6 +53,35 @@
       </div>
     </div>
 
+    <!-- Filtres (remarque MMED du 23/12/2026) : type, dossier et ses sous-dossiers,
+         date du document, créateur. Portés par l'URL : revenir d'une fiche les retrouve. -->
+    @if (!archiveView()) {
+      <div class="filtres" role="group" aria-label="Filtrer les documents">
+        <app-choix-recherche class="f-type" libelle="Type de document" invite="Type de document" largeurListe="320px"
+                             [options]="types()" [valeur]="filtres().typeDocumentId"
+                             (valeurChange)="filtrer({ typeDocumentId: $event })"></app-choix-recherche>
+        <app-choix-recherche class="f-dossier" libelle="Dossier" invite="Dossier (et ses sous-dossiers)" largeurListe="520px"
+                             [options]="dossiers()" [valeur]="filtres().dossierId"
+                             (valeurChange)="filtrer({ dossierId: $event })"></app-choix-recherche>
+        <span class="f-dates">
+          <label>Daté du <input type="date" class="f-du" [value]="filtres().du" [max]="filtres().au"
+                           (change)="filtrerDate('du', $any($event.target).value)"
+                           matTooltip="Date du document" aria-label="Date du document, à partir du"></label>
+          <label>au <input type="date" class="f-au" [value]="filtres().au" [min]="filtres().du"
+                           (change)="filtrerDate('au', $any($event.target).value)"
+                           matTooltip="Date du document" aria-label="Date du document, jusqu'au"></label>
+        </span>
+        <app-choix-recherche class="f-createur" libelle="Créateur" invite="Créateur" largeurListe="300px"
+                             [options]="createurs()" [valeur]="filtres().deposantId"
+                             (valeurChange)="filtrer({ deposantId: $event })"></app-choix-recherche>
+        @if (nombreFiltres()) {
+          <button mat-button type="button" class="effacer-filtres" (click)="effacerFiltres()">
+            <mat-icon svgIcon="close"></mat-icon> Effacer ({{ nombreFiltres() }})
+          </button>
+        }
+      </div>
+    }
+
     <!-- Tableau -->
     <div class="table-wrap">
       @if (loading() && dataSource.data.length === 0) {
@@ -209,7 +238,7 @@
               </span>
             } @else {
               <span class="act-row">
-                <button mat-icon-button class="apercu" (click)="apercu(d.id)" matTooltip="Aperçu" aria-label="Aperçu du document"><mat-icon svgIcon="eye"></mat-icon></button>
+                <button mat-icon-button class="apercu" (click)="apercu(d)" matTooltip="Aperçu" aria-label="Aperçu du document"><mat-icon svgIcon="eye"></mat-icon></button>
                 <button mat-icon-button (click)="ouvrir(d.id)" matTooltip="Ouvrir la fiche" aria-label="Ouvrir la fiche"><mat-icon svgIcon="folder-open"></mat-icon></button>
                 <button mat-icon-button (click)="download(d)" [disabled]="telechargements().has(d.id)" matTooltip="Télécharger" aria-label="Télécharger"><mat-icon svgIcon="download"></mat-icon></button>
                 @if (peutSupprimer()) {
@@ -230,6 +259,9 @@
               @if (archiveView()) {
                 <span class="empty-title">La corbeille est vide</span>
                 <span class="empty-sub">Aucun document supprimé n'attend d'être restauré.</span>
+              } @else if (nombreFiltres()) {
+                <span class="empty-title">Aucun document ne correspond aux filtres</span>
+                <span class="empty-sub">Élargissez la période ou effacez un filtre.</span>
               } @else {
                 <span class="empty-title">Aucun document</span>
                 <span class="empty-sub">Téléversez un document en choisissant son type.</span>

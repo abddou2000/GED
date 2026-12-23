@@ -28,6 +28,8 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { DocumentService, messageErreurTelechargement } from '../../document/document.service';
 import { DocumentItem } from '../../document/document.model';
 import { DocumentUpload, DonneesDepot } from '../../document/document-upload/document-upload';
+import { ApercuDocument } from '../../document/apercu-document/apercu-document';
+import { DeplacerDossier, DonneesDeplacement } from '../deplacer-dossier/deplacer-dossier';
 import { SelectionToggle } from '../../../core/selection-toggle/selection-toggle';
 import { teinteAvatar, encreAvatar } from '../../../core/avatar';
 
@@ -149,7 +151,8 @@ export class WorkspaceList implements OnInit {
 
   // ---- Vue Arbre ----
   tree = signal<TreeNode[]>([]);
-  expanded = signal<Set<string>>(new Set());
+  /** Dossiers dépliés, retenus par le service : revenir d'une fiche retrouve l'arbre tel qu'on l'a laissé. */
+  readonly expanded = this.service.dossiersDeplies;
   parentOptions = signal<SelectOption[]>([]);
   /** Documents d'un dossier, chargés à la première ouverture du nœud.
    *  L'arbre ne montrait que des dossiers : impossible d'y voir ce qu'ils
@@ -191,7 +194,10 @@ export class WorkspaceList implements OnInit {
   }
 
   loadTree(): void {
-    this.service.tree().subscribe(t => this.tree.set(t));
+    this.service.tree().subscribe(t => {
+      this.tree.set(t);
+      this.chargerDocsDeplies(t);
+    });
     this.service.forSelect().subscribe(o => this.parentOptions.set(o));
   }
 
@@ -274,6 +280,15 @@ export class WorkspaceList implements OnInit {
   /** Documents déjà connus pour ce dossier (tableau vide tant qu'ils chargent). */
   docsDe(id: string): DocumentItem[] { return this.docsParDossier()[id] ?? []; }
 
+  /** Documents des dossiers déjà dépliés et encore visibles. */
+  private chargerDocsDeplies(noeuds: TreeNode[]): void {
+    for (const n of noeuds) {
+      if (!this.isExpanded(n.id)) continue;
+      if (!n.passage) this.chargerDocs(n.id);
+      this.chargerDocsDeplies(n.children ?? []);
+    }
+  }
+
   private chargerDocs(id: string): void {
     if (this.docsParDossier()[id] || this.docsEnCours().has(id)) return;
     this.docsEnCours.update(s => new Set(s).add(id));
@@ -308,6 +323,9 @@ export class WorkspaceList implements OnInit {
       },
     });
   }
+
+  /** Contenu du document dans une fenêtre, sans quitter l'arbre. */
+  apercu(doc: DocumentItem): void { ApercuDocument.ouvrir(this.dialog, doc); }
 
   /* =================== statut =================== */
   statusBadge(status: string): { label: string; cls: string } {
@@ -419,10 +437,30 @@ export class WorkspaceList implements OnInit {
       error: () => this.notify.error('Archivage impossible.'),
     });
   }
-  moveTo(id: string, parentId: string | null): void {
-    this.service.move(id, parentId).subscribe({
-      next: () => { this.load(); this.notify.success('Dossier déplacé.'); },
-      error: err => this.notify.error(err?.error?.message ?? 'Déplacement impossible.'),
-    });
+  /**
+   * « Déplacer sous… » : destination cherchée par son chemin complet, dans une
+   * fenêtre. Seuls les dossiers de l'arbre sont proposés : sous un dossier
+   * désactivé ou archivé, que l'arbre ne montre pas, le dossier déplacé
+   * reparaîtrait à la racine.
+   */
+  deplacer(dossier: TreeNode): void {
+    const dansLArbre = new Set<string>();
+    const parcourir = (noeuds: TreeNode[]) => {
+      for (const n of noeuds) {
+        if (!n.passage) dansLArbre.add(n.id);
+        parcourir(n.children ?? []);
+      }
+    };
+    parcourir(this.tree());
+    const data: DonneesDeplacement = {
+      dossier, dossiers: this.parentOptions().filter(d => dansLArbre.has(d.id)), racine: this.peutModifier(),
+    };
+    // Sans animation d'entrée : la liste des dossiers s'ouvre avec la fenêtre et prend sa largeur.
+    this.dialog.open(DeplacerDossier, { data, width: '640px', maxWidth: '95vw', enterAnimationDuration: 0 })
+      .afterClosed().subscribe(deplace => {
+        if (!deplace) return;
+        this.load();
+        this.notify.success('Dossier déplacé.');
+      });
   }
 }

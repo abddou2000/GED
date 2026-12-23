@@ -7,7 +7,9 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatTableModule } from '@angular/material/table';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
+import { MatDialog } from '@angular/material/dialog';
 import { DocumentService } from '../../document/document.service';
+import { ApercuDocument } from '../../document/apercu-document/apercu-document';
 import {
   Confidentialite, CritereIndexRecherche, DocumentItem, NIVEAUX_CONFIDENTIALITE, PageResult, RequeteRecherche, etatOcr,
 } from '../../document/document.model';
@@ -72,6 +74,7 @@ const SOCLE_VIDE: Socle = {
 })
 export class RechercheIndex implements OnInit {
   private documents = inject(DocumentService);
+  private dialog = inject(MatDialog);
   private indexation = inject(IndexationService);
   private types = inject(TypeDocumentService);
   private espaces = inject(WorkspaceService);
@@ -87,7 +90,7 @@ export class RechercheIndex implements OnInit {
 
   criteresIndex = signal<Critere[]>([]);
   listeTypes = signal<{ id: string; name: string }[]>([]);
-  listeEspaces = signal<{ id: string; name: string }[]>([]);
+  listeEspaces = signal<{ id: string; name: string; chemin?: string | null }[]>([]);
   personnes = signal<Personne[]>([]);
 
   socle: Socle = { ...SOCLE_VIDE };
@@ -119,6 +122,9 @@ export class RechercheIndex implements OnInit {
     this.espaces.forSelect().subscribe({ next: l => this.listeEspaces.set(l), error: () => this.listeEspaces.set([]) });
     this.employes.personnes().subscribe(p => this.personnes.set(p));
   }
+
+  /** Contenu du document dans une fenêtre, sans quitter les résultats. */
+  apercu(doc: DocumentItem): void { ApercuDocument.ouvrir(this.dialog, doc); }
 
   /** Saisie d'un critère (créée à la volée si l'index est arrivé après l'écran). */
   saisie(code: string): SaisieIndex {

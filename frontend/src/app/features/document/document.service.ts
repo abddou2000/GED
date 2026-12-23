@@ -3,7 +3,7 @@ import { HttpClient, HttpErrorResponse, HttpParams, HttpResponse } from '@angula
 import { Observable, map, tap } from 'rxjs';
 import { API_BASE } from '../../core/api';
 import { AvecChampsIgnores, avecChampsIgnores } from '../../core/pagination';
-import { DocumentItem, DocumentRequest, PageResult, Ref, RequeteRecherche } from './document.model';
+import { DocumentItem, DocumentRequest, FiltresDocuments, PageResult, Ref, RequeteRecherche } from './document.model';
 import { CircuitService } from '../workflow/circuit.service';
 
 /**
@@ -79,11 +79,20 @@ export class DocumentService {
   /** `workspaceId` restreint la liste aux documents d'un dossier — le serveur
    *  sait déjà le faire, inutile de tout charger pour filtrer ensuite. */
   list(page = 0, size = 10, search = '', workspaceId?: string,
-       sortBy = '', sortDir = 'desc', echeanceDepassee = false): Observable<PageResult<DocumentItem>> {
+       sortBy = '', sortDir = 'desc', echeanceDepassee = false,
+       filtres?: FiltresDocuments): Observable<PageResult<DocumentItem>> {
     const params = this.params(page, size, search, sortBy, sortDir);
     if (workspaceId != null) params['workspaceId'] = workspaceId;
     // Filtre « échéance dépassée » (§12.9) : documents à examiner par l'Agent d'archive.
     if (echeanceDepassee) params['echeanceDepassee'] = 'true';
+    if (filtres) {
+      // Un dossier filtré l'est avec tout ce qu'il contient.
+      if (filtres.dossierId) { params['workspaceId'] = filtres.dossierId; params['sousDossiers'] = 'true'; }
+      if (filtres.typeDocumentId) params['typeDocumentId'] = filtres.typeDocumentId;
+      if (filtres.du) params['dateDocumentDu'] = filtres.du;
+      if (filtres.au) params['dateDocumentAu'] = filtres.au;
+      if (filtres.deposantId) params['deposantUtilisateurId'] = filtres.deposantId;
+    }
     return this.http.get<PageResult<DocumentItem>>(this.url, { params });
   }
 

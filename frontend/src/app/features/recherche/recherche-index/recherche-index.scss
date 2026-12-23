@@ -65,5 +65,9 @@
 .badge-ocr { @extend %pastille; border: 1px solid var(--ambre); background: var(--ambre-050); color: var(--ink); }
 .badge-ocr.echec { border-color: var(--danger); background: transparent; color: var(--danger); }
 
-.apercu { display: inline-flex; vertical-align: middle; margin-left: 6px; color: var(--ink-soft); }
+.apercu {
+  display: inline-flex; vertical-align: middle; margin-left: 6px; padding: 2px;
+  border: 0; border-radius: 6px; background: transparent; color: var(--ink-soft); cursor: pointer;
+}
+.apercu:hover { color: var(--primary); }
 .apercu mat-icon { width: 18px; height: 18px; font-size: 18px; }

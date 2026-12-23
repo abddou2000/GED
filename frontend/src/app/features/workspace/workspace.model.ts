@@ -71,6 +71,8 @@ export interface PageResult<T> {
 export interface SelectOption {
   id: string;
   name: string;
+  /** Chemin complet (« Marchés › 2025 › Marché 12-2025 ») : distingue deux dossiers de même nom. */
+  chemin?: string | null;
 }
 
 /**

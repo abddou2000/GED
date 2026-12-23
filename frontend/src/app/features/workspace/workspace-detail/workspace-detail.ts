@@ -17,6 +17,7 @@ import { NotifyService } from '../../../core/notify.service';
 import { CycleDossier } from '../../cycle-de-vie/cycle-dossier/cycle-dossier';
 import { DossierSimpleForm } from '../dossier-simple-form/dossier-simple-form';
 import { DocumentUpload, DonneesDepot } from '../../document/document-upload/document-upload';
+import { ApercuDocument } from '../../document/apercu-document/apercu-document';
 import { AuthService } from '../../../core/auth.service';
 import { ModulesService } from '../../../core/modules.service';
 
@@ -253,6 +254,9 @@ export class WorkspaceDetail implements OnInit {
       },
     });
   }
+
+  /** Contenu du document dans une fenêtre, sans quitter le dossier. */
+  apercu(doc: DocumentItem): void { ApercuDocument.ouvrir(this.dialog, doc); }
 
   supprimerDocument(doc: DocumentItem): void {
     this.confirm.ask({

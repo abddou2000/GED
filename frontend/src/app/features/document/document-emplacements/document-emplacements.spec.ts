@@ -2,9 +2,10 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatIconRegistry } from '@angular/material/icon';
-import { DomSanitizer } from '@angular/platform-browser';
+import { By, DomSanitizer } from '@angular/platform-browser';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { API_BASE } from '../../../core/api';
+import { ChoixRecherche, libelleOption } from '../../../core/choix-recherche/choix-recherche';
 import { GED_ICONS } from '../../../core/ged-icons';
 import { DocumentItem } from '../document.model';
 import { DocumentEmplacements } from './document-emplacements';
@@ -40,7 +41,8 @@ describe('DocumentEmplacements', () => {
     f.componentRef.setInput('lectureSeule', lectureSeule);
     f.detectChanges();
     serveur.expectOne(`${API_BASE}/workspaces/for-select`).flush([
-      { id: 'w1', name: 'Achats' }, { id: 'w2', name: 'Comptabilité' }, { id: 'w3', name: 'Archives 2026' },
+      { id: 'w1', name: 'Achats' }, { id: 'w2', name: 'Comptabilité', chemin: 'Finances › Comptabilité' },
+      { id: 'w3', name: 'Archives 2026', chemin: 'Finances › Archives 2026' },
     ]);
     f.detectChanges();
     await f.whenStable();
@@ -48,11 +50,18 @@ describe('DocumentEmplacements', () => {
     return f;
   }
 
+  /** Le champ de recherche « destination » ou « rattachement ». */
+  function choix(f: ComponentFixture<DocumentEmplacements>, nom: string): ChoixRecherche {
+    return f.debugElement.query(By.css(`app-choix-recherche.${nom}`)).componentInstance;
+  }
+
+  /** Dossiers proposés, par leur libellé affiché. */
+  function proposes(f: ComponentFixture<DocumentEmplacements>, nom: string): string[] {
+    return choix(f, nom).options().map(libelleOption);
+  }
+
   function choisir(f: ComponentFixture<DocumentEmplacements>, nom: string, libelle: string): void {
-    const select = f.nativeElement.querySelector(`select[name="${nom}"]`) as HTMLSelectElement;
-    const option = Array.from(select.options).find(o => o.textContent?.trim() === libelle)!;
-    select.value = option.value;
-    select.dispatchEvent(new Event('change'));
+    choix(f, nom).valeur.set(choix(f, nom).options().find(o => libelleOption(o) === libelle)!.id);
     f.detectChanges();
   }
 
@@ -60,11 +69,11 @@ describe('DocumentEmplacements', () => {
     const f = await ouvrir(doc());
     let recharge = 0;
     f.componentInstance.modifie.subscribe(() => recharge++);
-    const options = Array.from((f.nativeElement.querySelector('select[name="destination"]') as HTMLSelectElement).options)
-      .map(o => o.textContent?.trim());
-    expect(options).toEqual(['Déplacer vers…', 'Comptabilité', 'Archives 2026']);   // pas le dossier actuel
+    // Chemin complet (remarque MMED du 23/12/2026) ; pas le dossier actuel.
+    expect(proposes(f, 'destination')).toEqual(['Finances › Comptabilité', 'Finances › Archives 2026']);
+    expect((f.nativeElement.querySelector('button.deplacer') as HTMLButtonElement).disabled).toBe(true);
 
-    choisir(f, 'destination', 'Archives 2026');
+    choisir(f, 'destination', 'Finances › Archives 2026');
     (f.nativeElement.querySelector('button.deplacer') as HTMLButtonElement).click();
     const req = serveur.expectOne(r => r.method === 'PATCH' && r.url === `${API_BASE}/documents/d1/emplacement`);
     expect(req.request.body).toEqual({ noeudId: 'w3' });
@@ -74,11 +83,10 @@ describe('DocumentEmplacements', () => {
 
   it('rattache à un dossier de plus et retire un rattachement', async () => {
     const f = await ouvrir(doc());
-    const options = Array.from((f.nativeElement.querySelector('select[name="rattachement"]') as HTMLSelectElement).options)
-      .map(o => o.textContent?.trim());
-    expect(options).toEqual(['Rattacher à…', 'Archives 2026']);   // ni le principal, ni un dossier déjà rattaché
+    // Ni le principal, ni un dossier déjà rattaché.
+    expect(proposes(f, 'rattachement')).toEqual(['Finances › Archives 2026']);
 
-    choisir(f, 'rattachement', 'Archives 2026');
+    choisir(f, 'rattachement', 'Finances › Archives 2026');
     (f.nativeElement.querySelector('button.rattacher') as HTMLButtonElement).click();
     const post = serveur.expectOne(r => r.method === 'POST' && r.url === `${API_BASE}/documents/d1/rattachements`);
     expect(post.request.body).toEqual({ noeudId: 'w3' });
@@ -87,6 +95,14 @@ describe('DocumentEmplacements', () => {
     (f.nativeElement.querySelector('button.detacher') as HTMLButtonElement).click();
     serveur.expectOne(r => r.method === 'DELETE' && r.url === `${API_BASE}/documents/d1/rattachements/w2`)
       .flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('dossier principal et rattachements affichés par leur chemin complet ; le nom seul hors de la liste', async () => {
+    const f = await ouvrir(doc({ workspace: { id: 'w3', label: 'Archives 2026' },
+      rattachements: [{ id: 'w2', label: 'Comptabilité' }, { id: 'w9', label: 'Dossier non listé' }] }));
+    expect(f.nativeElement.querySelector('.principal').textContent).toBe('Finances › Archives 2026');
+    expect(Array.from(f.nativeElement.querySelectorAll('.liste li > span') as NodeListOf<HTMLElement>)
+      .map(e => e.textContent)).toEqual(['Finances › Comptabilité', 'Dossier non listé']);
   });
 
   it("sans Déplacer ni Modifier, ou document figé, n'offre aucune action", async () => {
@@ -124,10 +140,8 @@ describe('DocumentEmplacements', () => {
     serveur.expectOne(`${API_BASE}/workspaces/tree`).flush(ARBRE);
     f.detectChanges();
 
-    const options = Array.from((f.nativeElement.querySelector('select[name="destination"]') as HTMLSelectElement).options)
-      .map(o => o.textContent?.trim());
     // Ni le dossier actuel, ni un nœud de passage, ni un dossier d'un autre espace.
-    expect(options).toEqual(['Déplacer vers…', 'Partage', 'Partage / Contrats / 2026']);
+    expect(proposes(f, 'destination')).toEqual(['Partage', 'Partage / Contrats / 2026']);
     // Sans Modifier : ni rattachement.
     expect(f.nativeElement.querySelector('button.rattacher')).toBeNull();
 

@@ -16,7 +16,12 @@ import { ColumnPicker } from '../../../core/column-picker/column-picker';
 import { ColonneDef } from '../../../core/column-prefs.service';
 import { formaterDate } from '../../../core/dates';
 import { DocumentService, messageErreurTelechargement } from '../document.service';
-import { DocumentItem, etatOcr } from '../document.model';
+import { DocumentItem, FiltresDocuments, SANS_FILTRE, etatOcr } from '../document.model';
+import { ApercuDocument } from '../apercu-document/apercu-document';
+import { TypeDocumentService } from '../../type-document/type-document.service';
+import { WorkspaceService } from '../../workspace/workspace.service';
+import { EmployeService } from '../../../core/employe.service';
+import { ChoixRecherche, OptionChoix } from '../../../core/choix-recherche/choix-recherche';
 import { DocumentUpload } from '../document-upload/document-upload';
 import { ConfirmService } from '../../../core/confirm.service';
 import { NotifyService } from '../../../core/notify.service';
@@ -36,6 +41,7 @@ import { messageErreur } from '../../../core/probleme';
     SelectionToggle,
     FormsModule, MatTableModule, MatPaginatorModule, MatSortModule, MatButtonModule,
     MatIconModule, MatCheckboxModule, MatTooltipModule, MatDialogModule, SkeletonTable, ColumnPicker, RouterLink,
+    ChoixRecherche,
   ],
   templateUrl: './document-list.html',
   styleUrl: './document-list.scss',
@@ -66,6 +72,9 @@ export class DocumentList implements OnInit {
   peutPurger(): boolean { return this.auth.peut('PURGER'); }
 
   private service = inject(DocumentService);
+  private typesDocument = inject(TypeDocumentService);
+  private espaces = inject(WorkspaceService);
+  private employes = inject(EmployeService);
   private dialog = inject(MatDialog);
   private confirm = inject(ConfirmService);
   private notify = inject(NotifyService);
@@ -78,6 +87,17 @@ export class DocumentList implements OnInit {
   /** Filtre « échéance dépassée » (§12.9), porté par l'URL comme l'archive. */
   echeanceView = signal(false);
   loading = signal(true);
+  private derniereDemande = 0;
+
+  // ---- Filtres
+  readonly filtres = signal<FiltresDocuments>(SANS_FILTRE);
+  readonly nombreFiltres = computed(() => {
+    const f = this.filtres();
+    return [f.typeDocumentId, f.dossierId, f.du || f.au, f.deposantId].filter(Boolean).length;
+  });
+  readonly types = signal<OptionChoix[]>([]);
+  readonly dossiers = signal<OptionChoix[]>([]);
+  readonly createurs = signal<OptionChoix[]>([]);
   /**
    * Cle des preferences de colonnes. Reprend le nom d'ecran de l'application
    * d'origine pour qu'un utilisateur passant d'une GED a l'autre retrouve les
@@ -138,9 +158,38 @@ export class DocumentList implements OnInit {
         this.echeanceView.set(echeance);
         this.pageCourante.set(0);
       }
+      const f: FiltresDocuments = archive ? SANS_FILTRE : {
+        typeDocumentId: q.get('type'), dossierId: q.get('dossier'), du: q.get('du') ?? '', au: q.get('au') ?? '',
+        deposantId: q.get('createur'),
+      };
+      if (JSON.stringify(f) !== JSON.stringify(this.filtres())) {
+        this.filtres.set(f);
+        this.pageCourante.set(0);
+      }
       this.load();
     });
+    this.typesDocument.forSelect().subscribe({ next: l => this.types.set(l), error: () => this.types.set([]) });
+    this.espaces.forSelect().subscribe({ next: l => this.dossiers.set(l), error: () => this.dossiers.set([]) });
+    this.employes.personnes().subscribe(l => this.createurs.set(l.map(p => ({ id: p.utilisateurId, name: p.nom }))));
   }
+
+  /** Filtre changé : l'URL le porte, la liste repart de la première page. */
+  filtrer(changement: Partial<FiltresDocuments>): void {
+    const f = { ...this.filtres(), ...changement };
+    if (JSON.stringify(f) === JSON.stringify(this.filtres())) return;
+    this.router.navigate([], {
+      relativeTo: this.route, queryParamsHandling: 'merge',
+      queryParams: { type: f.typeDocumentId, dossier: f.dossierId, du: f.du || null, au: f.au || null, createur: f.deposantId },
+    });
+  }
+
+  /** Une année en cours de frappe (« 0002 ») est une date valable pour le navigateur : elle attend d'être complète. */
+  filtrerDate(borne: 'du' | 'au', valeur: string): void {
+    if (valeur && valeur < '1900-01-01') return;
+    this.filtrer({ [borne]: valeur });
+  }
+
+  effacerFiltres(): void { this.filtrer(SANS_FILTRE); }
 
   /** Recherche, tri et pagination cote serveur : charger 1000 lignes d'un coup
    *  pour filtrer localement casse des que la base grossit. */
@@ -151,9 +200,12 @@ export class DocumentList implements OnInit {
       ? this.service.trashed(this.pageCourante(), this.taillePage(), this.recherche(),
                              undefined, this.triChamp(), this.triSens())
       : this.service.list(this.pageCourante(), this.taillePage(), this.recherche(),
-                          undefined, this.triChamp(), this.triSens(), this.echeanceView());
+                          undefined, this.triChamp(), this.triSens(), this.echeanceView(), this.filtres());
+    const demande = ++this.derniereDemande;
     requete.subscribe({
       next: res => {
+        // Deux filtres posés coup sur coup : seule la dernière réponse compte.
+        if (demande !== this.derniereDemande) return;
         this.dataSource.data = res.content;
         this.total.set(res.total);
         this.loading.set(false);
@@ -183,10 +235,8 @@ export class DocumentList implements OnInit {
     this.router.navigate(['/televerser', id]);
   }
 
-  /** Fiche du document, aperçu ouvert (phase 5). */
-  apercu(id: string): void {
-    this.router.navigate(['/televerser', id], { queryParams: { apercu: 1 } });
-  }
+  /** Contenu du document dans une fenêtre, sans quitter la liste. */
+  apercu(doc: DocumentItem): void { ApercuDocument.ouvrir(this.dialog, doc); }
 
   /** Date lisible ; mutualisée pour que tous les écrans lisent pareil. */
   readonly dateCourte = formaterDate;
@@ -226,7 +276,8 @@ export class DocumentList implements OnInit {
   toggleEcheance(): void {
     this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: this.echeanceView() ? {} : { echeance: 1 },
+      queryParams: { echeance: this.echeanceView() ? null : 1 },
+      queryParamsHandling: 'merge',
     });
   }
 

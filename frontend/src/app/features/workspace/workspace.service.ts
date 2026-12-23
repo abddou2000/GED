@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { API_BASE } from '../../core/api';
@@ -8,6 +8,9 @@ import { PageResult, SelectOption, TreeNode, WorkSpace, WorkSpaceRequest } from 
 export class WorkspaceService {
   private http = inject(HttpClient);
   private url = `${API_BASE}/workspaces`;
+
+  /** Dossiers dépliés dans l'arbre, le temps de la session : ouvrir une fiche puis revenir ne replie rien. */
+  readonly dossiersDeplies = signal<Set<string>>(new Set());
 
   list(page = 0, size = 10, search = '', sortBy = '', sortDir = 'desc'): Observable<PageResult<WorkSpace>> {
     return this.http.get<PageResult<WorkSpace>>(this.url, {

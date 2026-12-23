@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
+import { MatDialog, MatDialogConfig, MatDialogRef } from '@angular/material/dialog';
 import { MatIconRegistry } from '@angular/material/icon';
 import { DomSanitizer } from '@angular/platform-browser';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
@@ -12,6 +12,7 @@ import { AuthService } from '../../../core/auth.service';
 import { GED_ICONS } from '../../../core/ged-icons';
 import { CodeModule, ModulesService } from '../../../core/modules.service';
 import { WorkSpace } from '../workspace.model';
+import { ApercuDocument } from '../../document/apercu-document/apercu-document';
 import { WorkspaceForm } from '../workspace-form/workspace-form';
 import { WorkspaceDetail } from './workspace-detail';
 
@@ -85,6 +86,18 @@ describe('WorkspaceDetail', () => {
     const f = ouvrir(w);
     expect(present(f, '.circuit')).toBe(false);
     expect((f.nativeElement as HTMLElement).textContent).not.toContain('Circuit de validation');
+  });
+
+  it("documents du dossier (remarques MMED du 23/12/2026) : le nom ouvre la fiche, l'œil ouvre l'aperçu", () => {
+    identite(['CONSULTER']);
+    const f = ouvrir(espace());
+    const lien = (f.nativeElement as HTMLElement).querySelector('.docs-table a.d-name') as HTMLAnchorElement;
+    expect(lien.textContent).toBe('Note');
+    expect(lien.getAttribute('href')).toBe('/televerser/d1');
+    const ouvrirFenetre = vi.spyOn(f.debugElement.injector.get(MatDialog), 'open').mockReturnValue({} as MatDialogRef<unknown>);
+    ((f.nativeElement as HTMLElement).querySelector('button.apercu') as HTMLButtonElement).click();
+    expect(ouvrirFenetre.mock.calls[0][0]).toBe(ApercuDocument);
+    expect((ouvrirFenetre.mock.calls[0][1] as MatDialogConfig).data).toMatchObject({ id: 'd1', name: 'Note' });
   });
 
   describe('actions selon les droits du nœud (ANO-F-018)', () => {

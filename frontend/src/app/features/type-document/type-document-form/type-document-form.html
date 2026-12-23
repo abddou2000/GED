@@ -32,7 +32,7 @@
         <mat-select formControlName="workspaceId" class="espace-type">
           <mat-option [value]="null">Tous les dossiers</mat-option>
           @for (w of workspaces(); track w.id) {
-            <mat-option [value]="w.id">{{ w.name }}</mat-option>
+            <mat-option [value]="w.id">{{ w.chemin || w.name }}</mat-option>
           }
         </mat-select>
         <mat-hint>{{ form.get('workspaceId')?.value ? 'Ce dossier et ses sous-dossiers' : 'Vide : le type vaut pour tous les dossiers' }}</mat-hint>

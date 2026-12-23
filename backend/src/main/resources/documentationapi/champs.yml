@@ -665,6 +665,7 @@ parametres:
   sortDir: "Sens du tri : asc ou desc (défaut)."
   typeDocumentId: Identifiant du type de document.
   workspaceId: Identifiant de l'espace de travail.
+  sousDossiers: "Avec workspaceId, vrai : le dossier et tous ses sous-dossiers ; faux (défaut) : le dossier seul."
   nomFichier: Nom du fichier à analyser quand le fichier lui-même n'est pas envoyé.
   name: Nom du document.
   expirationDate: "Date d'expiration du document (AAAA-MM-JJ)."

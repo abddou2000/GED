@@ -128,6 +128,8 @@ a.tname:hover { text-decoration: underline; }
 /* Plus discrets que les dossiers : sans cet écart, fichiers et dossiers se
    confondent au même niveau et la hiérarchie disparaît. */
 .tdoc .tname { font-size: 13.5px; font-weight: 400; color: var(--ink-soft); }
+/* Le nom ouvre la fiche (remarque MMED du 23/12/2026) : il se lit comme un lien. */
+.tdoc a.tname { color: var(--primary); }
 .tfile {
   width: 28px; height: 28px; flex: 0 0 28px; border-radius: var(--r-sm);
   background: var(--surface); color: var(--faint);

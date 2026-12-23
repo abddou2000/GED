@@ -35,6 +35,25 @@
 .barre .left { display: flex; align-items: center; gap: 8px; }
 .barre .tb-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
+/* Filtres : une ligne sous la barre d'outils, qui se replie sur ecran etroit. */
+.filtres {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin: 0 -26px; padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.filtres .f-type { flex: 1 1 190px; max-width: 260px; }
+.filtres .f-dossier { flex: 2 1 280px; }
+.filtres .f-createur { flex: 1 1 170px; max-width: 240px; }
+.f-dates { display: inline-flex; align-items: center; gap: 8px; }
+.f-dates label { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--ink-soft); }
+.f-dates input {
+  height: 38px; box-sizing: border-box; padding: 0 8px;
+  border: 1px solid var(--line, #d9dee7); border-radius: 8px;
+  background: var(--surface-0, #fff); color: var(--ink); font: inherit; font-size: 13.5px;
+}
+.f-dates input:focus-visible { outline: 0; border-color: var(--primary); }
+
 /* Meme pastille que dans « Mes workflow » : un type de document doit se lire
    pareil d'un ecran a l'autre. */
 .chip-type {

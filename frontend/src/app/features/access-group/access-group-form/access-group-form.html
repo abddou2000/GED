@@ -29,7 +29,7 @@
         <mat-label>Espaces de travail</mat-label>
         <mat-select formControlName="workspaceIds" multiple>
           @for (w of workspaces(); track w.id) {
-            <mat-option [value]="w.id">{{ w.name }}</mat-option>
+            <mat-option [value]="w.id">{{ w.chemin || w.name }}</mat-option>
           }
         </mat-select>
       </mat-form-field>

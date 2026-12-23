@@ -3,6 +3,7 @@ package com.ipt.ged.document;
 import com.ipt.ged.common.PageResponse;
 import com.ipt.ged.document.dto.DocumentRequest;
 import com.ipt.ged.document.dto.DocumentResponse;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.CacheControl;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -84,8 +86,15 @@ public class DocumentController {
             @RequestParam(required = false) UUID workspaceId,
             @RequestParam(required = false) String sortBy,
             @RequestParam(required = false) String sortDir,
-            @RequestParam(defaultValue = "false") boolean echeanceDepassee) {
-        return service.list(page, size, search, workspaceId, sortBy, sortDir, echeanceDepassee);
+            @RequestParam(defaultValue = "false") boolean echeanceDepassee,
+            @RequestParam(defaultValue = "false") boolean sousDossiers,
+            @RequestParam(required = false) UUID typeDocumentId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateDocumentDu,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateDocumentAu,
+            @RequestParam(required = false) UUID deposantUtilisateurId) {
+        FiltresListe filtres = new FiltresListe(workspaceId, sousDossiers, typeDocumentId, dateDocumentDu,
+                dateDocumentAu, deposantUtilisateurId, echeanceDepassee);
+        return service.list(filtres, page, size, search, sortBy, sortDir);
     }
 
     @GetMapping("/trashed")

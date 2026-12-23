@@ -207,21 +207,27 @@ public class DocumentService {
     @Transactional(readOnly = true)
     public PageResponse<DocumentResponse> list(int page, int size, String search, UUID workspaceId,
                                                String sortBy, String sortDir) {
-        return list(page, size, search, workspaceId, sortBy, sortDir, false);
+        return list(new FiltresListe(workspaceId, false, null, null, null, null, false),
+                page, size, search, sortBy, sortDir);
     }
 
-    /**
-     * @param echeanceDepassee vrai : seuls les documents dont l'échéance de
-     *                         conservation est atteinte (filtre « échéance dépassée », §12.9)
-     */
+    /** Même liste, restreinte par les {@link FiltresListe filtres} de l'écran Documents. */
     @Transactional(readOnly = true)
-    public PageResponse<DocumentResponse> list(int page, int size, String search, UUID workspaceId,
-                                               String sortBy, String sortDir, boolean echeanceDepassee) {
+    public PageResponse<DocumentResponse> list(FiltresListe f, int page, int size, String search,
+                                               String sortBy, String sortDir) {
         Pageable pageable = departage(Tri.pageable(page, size, sortBy, sortDir, TRIS, TRIS_NUM, TRI_PAR_DEFAUT));
         Specification<UploadDocument> spec = criteres(false, search)
                 .and(droits.documents(appelant(), CodePermission.CONSULTER));
-        if (workspaceId != null) spec = spec.and(dansLeNoeud(workspaceId));
-        if (echeanceDepassee) {
+        if (f.noeudId() != null) spec = spec.and(f.sousDossiers() ? sousLeNoeud(f.noeudId()) : dansLeNoeud(f.noeudId()));
+        if (f.typeDocumentId() != null) {
+            spec = spec.and((r, q, cb) -> cb.equal(r.get("typeDocument").get("id"), f.typeDocumentId()));
+        }
+        if (f.du() != null) spec = spec.and((r, q, cb) -> cb.greaterThanOrEqualTo(r.get("dateDocument"), f.du()));
+        if (f.au() != null) spec = spec.and((r, q, cb) -> cb.lessThanOrEqualTo(r.get("dateDocument"), f.au()));
+        if (f.deposantUtilisateurId() != null) {
+            spec = spec.and((r, q, cb) -> cb.equal(r.get("deposantUtilisateurId"), f.deposantUtilisateurId()));
+        }
+        if (f.echeanceDepassee()) {
             java.time.LocalDate jour = com.ipt.ged.document.conservation.Echeances.aujourdhui();
             spec = spec.and((r, q, cb) -> cb.lessThanOrEqualTo(r.get("echeanceConservation"), jour));
         }
@@ -261,6 +267,24 @@ public class DocumentService {
             Root<DocumentRattachement> rr = sq.from(DocumentRattachement.class);
             sq.select(cb.literal(1)).where(cb.equal(rr.get("document"), r), cb.equal(rr.get("noeud").get("id"), noeudId));
             return cb.or(cb.equal(r.get("workspace").get("id"), noeudId), cb.exists(sq));
+        };
+    }
+
+    /**
+     * Documents d'un dossier et de tous ses sous-dossiers (emplacement principal
+     * ou rattachement), par préfixe du chemin matérialisé. Dossier inconnu : aucun
+     * document. Les droits sont appliqués à part : un sous-dossier hors du
+     * périmètre de l'appelant n'apporte rien.
+     */
+    private Specification<UploadDocument> sousLeNoeud(UUID noeudId) {
+        String prefixe = noeuds.findById(noeudId).map(WorkSpace::getChemin).orElse(null);
+        if (prefixe == null) return (r, q, cb) -> cb.disjunction();
+        return (r, q, cb) -> {
+            Subquery<Integer> sq = q.subquery(Integer.class);
+            Root<DocumentRattachement> rr = sq.from(DocumentRattachement.class);
+            sq.select(cb.literal(1)).where(cb.equal(rr.get("document"), r),
+                    cb.like(rr.get("noeud").get("chemin"), prefixe + "%"));
+            return cb.or(cb.like(r.get("workspace").get("chemin"), prefixe + "%"), cb.exists(sq));
         };
     }
 

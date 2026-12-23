@@ -1,7 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { ChangeDetectorRef } from '@angular/core';
+import { ChangeDetectorRef, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatDialog, MatDialogConfig, MatDialogRef } from '@angular/material/dialog';
 import { MatIconRegistry } from '@angular/material/icon';
 import { DomSanitizer } from '@angular/platform-browser';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
@@ -11,6 +12,7 @@ import { AuthService } from '../../../core/auth.service';
 import { GED_ICONS } from '../../../core/ged-icons';
 import { WorkSpace } from '../workspace.model';
 import { WorkspaceService } from '../workspace.service';
+import { DeplacerDossier } from '../deplacer-dossier/deplacer-dossier';
 import { WorkspaceList } from './workspace-list';
 
 /**
@@ -34,10 +36,14 @@ describe('WorkspaceList — actions selon les permissions', () => {
         provideRouter([]), provideHttpClient(), provideHttpClientTesting(), provideNoopAnimations(),
         { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({})) } },
         { provide: WorkspaceService, useValue: {
+          dossiersDeplies: signal(new Set<string>()),
           list: () => of({ content: [ESPACE], total: 1, page: 0, size: 50, totalPages: 1 }),
           trashed: () => of({ content: corbeille ? [ESPACE] : [], total: 1, page: 0, size: 50, totalPages: 1 }),
-          tree: () => of([{ id: 'w1', name: 'QA2 Projets', status: 'ACTIF', parentId: null, children: [] }]),
-          forSelect: () => of([{ id: 'w1', name: 'QA2 Projets' }, { id: 'w2', name: 'QA2 Partage' }]),
+          tree: () => of([{ id: 'w1', name: 'QA2 Projets', status: 'ACTIF', parentId: null, children: [] },
+            { id: 'w2', name: 'QA2 Partage', status: 'ACTIF', parentId: null, children: [] },
+            { id: 'w4', name: 'Passage', status: null, parentId: null, passage: true, children: [] }]),
+          forSelect: () => of([{ id: 'w1', name: 'QA2 Projets' }, { id: 'w2', name: 'QA2 Partage' },
+            { id: 'w3', name: 'QA2 Désactivé' }]),
         } },
       ],
     });
@@ -101,11 +107,16 @@ describe('WorkspaceList — actions selon les permissions', () => {
     expect(actionsTableau(ouvrir('table'))).toEqual(['Ouvrir le dossier', 'Archiver/Désarchiver', 'Supprimer']);
     const f = ouvrir('tree');
     expect(actionsArbre(f)).toEqual(['Ouvrir le dossier', 'Archiver / Désarchiver', 'Déplacer sous…', 'Supprimer']);
-    // Sous-menu de déplacement : pas la racine (gestion des espaces), pas le dossier lui-même.
+    // Fenêtre de déplacement : le dossier et les destinations ; pas la racine (gestion des
+    // espaces), ni un dossier désactivé (w3) : absent de l'arbre, ce qu'on y range en sortirait.
+    const ouvrirFenetre = vi.spyOn(f.debugElement.injector.get(MatDialog), 'open')
+      .mockReturnValue({ afterClosed: () => of(false) } as MatDialogRef<unknown>);
     (document.querySelector('.cdk-overlay-container .act-deplacer') as HTMLElement).click();
-    f.detectChanges();
-    const cibles = [...document.querySelectorAll('.cdk-overlay-container .mat-mdc-menu-panel')].at(-1)!;
-    expect([...cibles.querySelectorAll('.mat-mdc-menu-item')].map(b => b.textContent?.trim())).toEqual(['QA2 Partage']);
+    expect(ouvrirFenetre.mock.calls[0][0]).toBe(DeplacerDossier);
+    expect((ouvrirFenetre.mock.calls[0][1] as MatDialogConfig).data).toEqual({
+      dossier: expect.objectContaining({ id: 'w1' }), racine: false,
+      dossiers: [{ id: 'w1', name: 'QA2 Projets' }, { id: 'w2', name: 'QA2 Partage' }],
+    });
   });
 
   it('la gestion des espaces fait paraître « Créer un sous-dossier » et « Modifier »', () => {

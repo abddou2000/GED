@@ -1,12 +1,14 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatDialog, MatDialogConfig, MatDialogRef } from '@angular/material/dialog';
 import { MatIconRegistry } from '@angular/material/icon';
 import { DomSanitizer } from '@angular/platform-browser';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter } from '@angular/router';
 import { API_BASE } from '../../../core/api';
 import { GED_ICONS } from '../../../core/ged-icons';
+import { ApercuDocument } from '../../document/apercu-document/apercu-document';
 import { Critere } from '../../indexation/indexation.model';
 import { DocumentItem } from '../../document/document.model';
 import { RechercheIndex } from './recherche-index';
@@ -50,7 +52,7 @@ describe('RechercheIndex', () => {
     f.detectChanges();
     serveur.expectOne(`${API_BASE}/indexation/criteres`).flush(CRITERES);
     serveur.expectOne(`${API_BASE}/type-documents/for-select`).flush([{ id: 't', name: 'Facture' }]);
-    serveur.expectOne(`${API_BASE}/workspaces/for-select`).flush([{ id: 'w', name: 'Achats' }]);
+    serveur.expectOne(`${API_BASE}/workspaces/for-select`).flush([{ id: 'w', name: 'Achats', chemin: 'Finances › Achats' }]);
     serveur.expectOne(r => r.url === `${API_BASE}/employes`).flush([
       { id: 'e1', firstName: 'N', lastName: 'Idrissi', fullName: 'N. Idrissi', utilisateurId: 'u-1' },
       { id: 'e2', firstName: 'S', lastName: 'Sans', fullName: 'Sans compte', utilisateurId: null },
@@ -65,6 +67,21 @@ describe('RechercheIndex', () => {
     (f.nativeElement.querySelector('button.lancer') as HTMLButtonElement).click();
     f.detectChanges();
   }
+
+  it("remarques MMED du 23/12/2026 : emplacement par son chemin complet ; l'œil ouvre l'aperçu sans quitter les résultats", async () => {
+    const f = await ouvrir();
+    const el: HTMLElement = f.nativeElement;
+    expect([...(el.querySelector('select[name="noeud"]') as HTMLSelectElement).options].map(o => o.text))
+      .toEqual(['Tous', 'Finances › Achats']);
+    lancer(f);
+    serveur.expectOne(r => r.url === `${API_BASE}/documents/recherche`)
+      .flush({ content: [{ id: 'd1', name: 'Facture 12' }], total: 1, page: 0, size: 50, totalPages: 1 });
+    f.detectChanges();
+    const ouvrirFenetre = vi.spyOn(f.debugElement.injector.get(MatDialog), 'open').mockReturnValue({} as MatDialogRef<unknown>);
+    (el.querySelector('button.apercu') as HTMLButtonElement).click();
+    expect(ouvrirFenetre.mock.calls[0][0]).toBe(ApercuDocument);
+    expect((ouvrirFenetre.mock.calls[0][1] as MatDialogConfig).data).toMatchObject({ id: 'd1' });
+  });
 
   it('ANO-F-010 : génère un critère par index « recherche », avec plages pour les dates et les nombres', async () => {
     const f = await ouvrir();

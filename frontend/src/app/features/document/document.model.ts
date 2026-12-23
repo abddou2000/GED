@@ -198,3 +198,17 @@ export function etatOcr(statut: DocumentItem['statutOcr']): EtatOcrAffiche | nul
       return null;
   }
 }
+
+/** Filtres de la liste des documents (remarque MMED du 23/12/2026) ; vide ou `null` : aucun filtre. */
+export interface FiltresDocuments {
+  typeDocumentId: string | null;
+  /** Le dossier et tous ses sous-dossiers. */
+  dossierId: string | null;
+  /** Date du document, bornes incluses (AAAA-MM-JJ). */
+  du: string;
+  au: string;
+  /** Identité GED de la personne qui a déposé le document. */
+  deposantId: string | null;
+}
+
+export const SANS_FILTRE: FiltresDocuments = { typeDocumentId: null, dossierId: null, du: '', au: '', deposantId: null };

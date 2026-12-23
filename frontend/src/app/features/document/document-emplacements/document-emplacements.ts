@@ -1,5 +1,4 @@
-import { Component, OnInit, inject, input, output, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { Observable, of, switchMap } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -9,6 +8,7 @@ import { DocumentItem, Ref } from '../document.model';
 import { WorkspaceService } from '../../workspace/workspace.service';
 import { dossiersDeLEspace } from '../../workspace/workspace.model';
 import { NotifyService } from '../../../core/notify.service';
+import { ChoixRecherche, OptionChoix, libelleOption } from '../../../core/choix-recherche/choix-recherche';
 
 /**
  * Emplacements d'un document (§4.3.5, §4.3.6, §12.4, §12.5 ; ANO-F-014) :
@@ -23,27 +23,28 @@ import { NotifyService } from '../../../core/notify.service';
  * avec Modifier. Les dossiers proposés sont ceux que l'appelant voit ; le
  * serveur revérifie chaque droit.</p>
  *
+ * <p>Les dossiers s'affichent et se cherchent par leur chemin complet (remarque
+ * MMED du 23/12/2026) : plusieurs portent le même nom (« 2025 »).</p>
+ *
  * <p>Espace d'échange (D12, ANO-F-027) : sans Déplacer, le membre qui peut
  * Déposer range le document dans un autre dossier du même espace d'échange,
  * comme le serveur l'accepte ; seuls ces dossiers lui sont proposés.</p>
  */
 @Component({
   selector: 'app-document-emplacements',
-  imports: [FormsModule, MatButtonModule, MatIconModule, MatTooltipModule],
+  imports: [MatButtonModule, MatIconModule, MatTooltipModule, ChoixRecherche],
   template: `
     <div class="card emplacements">
       <div class="bloc-tete"><mat-icon svgIcon="folder"></mat-icon><span>Emplacements</span></div>
       <dl class="ligne">
         <dt>Dossier principal</dt>
-        <dd class="principal">{{ doc().workspace?.label || '—' }}</dd>
+        <dd class="principal">{{ cheminDe(doc().workspace) }}</dd>
       </dl>
       @if (peutDeplacer()) {
         <div class="action">
-          <select name="destination" aria-label="Dossier de destination" [(ngModel)]="destination">
-            <option [ngValue]="null">Déplacer vers…</option>
-            @for (d of destinations(); track d.id) { <option [ngValue]="d.id">{{ d.name }}</option> }
-          </select>
-          <button mat-stroked-button type="button" class="deplacer" [disabled]="!destination || enCours()" (click)="deplacer()">
+          <app-choix-recherche class="destination" libelle="Dossier de destination" invite="Déplacer vers… (tapez pour chercher)"
+                               [options]="destinations()" [(valeur)]="destination"></app-choix-recherche>
+          <button mat-stroked-button type="button" class="deplacer" [disabled]="!destination() || enCours()" (click)="deplacer()">
             <mat-icon svgIcon="folder-open"></mat-icon> Déplacer
           </button>
         </div>
@@ -54,7 +55,7 @@ import { NotifyService } from '../../../core/notify.service';
         <ul class="liste">
           @for (r of doc().rattachements; track r.id) {
             <li>
-              <span>{{ r.label }}</span>
+              <span>{{ cheminDe(r) }}</span>
               @if (peutRattacher()) {
                 <button mat-icon-button type="button" class="detacher" (click)="detacher(r)" [disabled]="enCours()"
                         matTooltip="Retirer ce rattachement (le document reste dans ses autres emplacements)"
@@ -70,11 +71,9 @@ import { NotifyService } from '../../../core/notify.service';
       }
       @if (peutRattacher()) {
         <div class="action">
-          <select name="rattachement" aria-label="Dossier à rattacher" [(ngModel)]="cibleRattachement">
-            <option [ngValue]="null">Rattacher à…</option>
-            @for (d of dossiersRattachables(); track d.id) { <option [ngValue]="d.id">{{ d.name }}</option> }
-          </select>
-          <button mat-stroked-button type="button" class="rattacher" [disabled]="!cibleRattachement || enCours()" (click)="rattacher()">
+          <app-choix-recherche class="rattachement" libelle="Dossier à rattacher" invite="Rattacher à… (tapez pour chercher)"
+                               [options]="dossiersRattachables()" [(valeur)]="cibleRattachement"></app-choix-recherche>
+          <button mat-stroked-button type="button" class="rattacher" [disabled]="!cibleRattachement() || enCours()" (click)="rattacher()">
             <mat-icon svgIcon="add"></mat-icon> Rattacher
           </button>
         </div>
@@ -83,14 +82,13 @@ import { NotifyService } from '../../../core/notify.service';
   styles: [`
     .ligne { margin: 0 0 6px; display: flex; gap: 8px; font-size: 13px; }
     .ligne dt { color: var(--ink-soft); }
-    .ligne dd { margin: 0; font-weight: 600; color: var(--ink); }
+    .ligne dd { margin: 0; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
     .liste { list-style: none; margin: 0 0 8px; padding: 0; }
     .liste li { display: flex; align-items: center; justify-content: space-between; font-size: 13px;
                 border-bottom: 1px solid var(--line, #eceff4); }
     .etat { font-size: 13px; color: var(--ink-soft); margin: 0 0 8px; }
     .action { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
-    .action select { flex: 1 1 200px; height: 36px; padding: 0 8px; border: 1px solid var(--line, #d9dee7);
-                     border-radius: 8px; background: var(--surface-0, #fff); color: var(--ink); font-size: 14px; }
+    .action app-choix-recherche { flex: 1 1 260px; }
   `],
 })
 export class DocumentEmplacements implements OnInit {
@@ -104,16 +102,16 @@ export class DocumentEmplacements implements OnInit {
   /** La fiche à jour après une opération : l'appelant la recharge. */
   readonly modifie = output<void>();
 
-  dossiers = signal<{ id: string; name: string }[]>([]);
+  dossiers = signal<OptionChoix[]>([]);
   /**
    * Dossiers de l'espace d'échange du document (D12, ANO-F-027) : le membre
    * qui peut Déposer, sans Déplacer, y range le document. `null` hors espace
    * d'échange, ou tant que l'espace n'est pas connu.
    */
-  dossiersEchange = signal<{ id: string; name: string }[] | null>(null);
+  dossiersEchange = signal<OptionChoix[] | null>(null);
   enCours = signal(false);
-  destination: string | null = null;
-  cibleRattachement: string | null = null;
+  readonly destination = signal<string | null>(null);
+  readonly cibleRattachement = signal<string | null>(null);
 
   ngOnInit(): void {
     this.espaces.forSelect().subscribe({ next: l => this.dossiers.set(l), error: () => this.dossiers.set([]) });
@@ -144,30 +142,37 @@ export class DocumentEmplacements implements OnInit {
   peutRattacher(): boolean { return !this.lectureSeule() && !this.doc().supprime && this.peut('MODIFIER'); }
 
   /** Destinations proposées, sans le dossier actuel : tout dossier visible, ou ceux de l'espace d'échange. */
-  destinations(): { id: string; name: string }[] {
+  readonly destinations = computed<OptionChoix[]>(() => {
     const actuel = this.doc().workspace?.id;
     const candidats = this.peut('DEPLACER') ? this.dossiers() : this.dossiersEchange() ?? [];
     return candidats.filter(d => d.id !== actuel);
-  }
+  });
 
   /** Ni le dossier principal ni un dossier déjà rattaché. */
-  dossiersRattachables(): { id: string; name: string }[] {
+  readonly dossiersRattachables = computed<OptionChoix[]>(() => {
     const exclus = new Set([this.doc().workspace?.id, ...(this.doc().rattachements ?? []).map(r => r.id)]);
     return this.dossiers().filter(d => !exclus.has(d.id));
+  });
+
+  /** Chemin complet du dossier ; son nom seul tant que la liste n'est pas là, ou hors de vos droits. */
+  cheminDe(r: Ref | null | undefined): string {
+    if (!r) return '—';
+    const d = this.dossiers().find(x => x.id === r.id);
+    return d ? libelleOption(d) : r.label;
   }
 
   deplacer(): void {
-    const cible = this.destination;
+    const cible = this.destination();
     if (!cible || this.enCours()) return;
     this.executer(this.documents.deplacer(this.doc().id, cible), 'Document déplacé.', 'Déplacement impossible.',
-      () => this.destination = null);
+      () => this.destination.set(null));
   }
 
   rattacher(): void {
-    const cible = this.cibleRattachement;
+    const cible = this.cibleRattachement();
     if (!cible || this.enCours()) return;
     this.executer(this.documents.rattacher(this.doc().id, cible), 'Document rattaché au dossier.',
-      'Rattachement impossible.', () => this.cibleRattachement = null);
+      'Rattachement impossible.', () => this.cibleRattachement.set(null));
   }
 
   detacher(r: Ref): void {

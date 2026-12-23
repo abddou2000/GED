@@ -33,9 +33,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -404,7 +406,12 @@ public class WorkSpaceService {
         return roots.stream().map(TreeNodeBuilder::build).toList();
     }
 
-    /** Liste allégée {id, name} pour les sélecteurs : nœuds couverts seulement. */
+    /**
+     * Liste allégée {id, name, chemin} pour les sélecteurs : nœuds couverts
+     * seulement, dans l'ordre des chemins. Le chemin complet distingue deux
+     * dossiers de même nom (remarque MMED du 23/12/2026 : « 2025 » figure sous
+     * les marchés et sous les appels d'offres).
+     */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> forSelect() {
         boolean tous = gestionnaire();
@@ -415,8 +422,10 @@ public class WorkSpaceService {
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("id", w.getId());
                     m.put("name", w.getName());
+                    m.put("chemin", CheminDossier.libelle(w));
                     return m;
                 })
+                .sorted(Comparator.comparing(m -> ((String) m.get("chemin")).toLowerCase(Locale.ROOT)))
                 .toList();
     }
 

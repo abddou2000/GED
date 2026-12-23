@@ -19,6 +19,7 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { DocumentService } from '../document.service';
 import { IndexationService } from '../../indexation/indexation.service';
 import { versDate, versIso } from '../../../core/dates';
+import { filtrerParMots } from '../../../core/choix-recherche/filtrer-par-mots';
 import { TypeDocumentService } from '../../type-document/type-document.service';
 import { DossierDepot, SelectOption } from '../../type-document/type-document.model';
 import { NIVEAUX_CONFIDENTIALITE } from '../document.model';
@@ -47,11 +48,6 @@ interface ChampApercu extends Proposition {}
  */
 type DemandeApercu = { typeId: string; fichier: File } | null;
 
-/** Minuscules sans accents : « Marchés » se trouve en tapant « marches ». */
-function sansAccents(texte: string): string {
-  return texte.normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase();
-}
-
 /**
  * Dossiers dont le chemin contient tous les mots tapés, dans n'importe quel
  * ordre, sans tenir compte des accents ni des majuscules : « 12-2025 », « 2025
@@ -60,12 +56,7 @@ function sansAccents(texte: string): string {
  * marchés, une liste à faire défiler ne suffit plus).
  */
 export function filtrerDossiers(liste: DossierDepot[], texte: string): DossierDepot[] {
-  const mots = sansAccents(texte).split(/\s+/).filter(Boolean);
-  if (!mots.length) return liste;
-  return liste.filter(d => {
-    const chemin = sansAccents(d.name);
-    return mots.every(m => chemin.includes(m));
-  });
+  return filtrerParMots(liste, texte, d => d.name);
 }
 
 /**
