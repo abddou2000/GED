@@ -160,6 +160,10 @@ function evaluer(ids) {
   return ids.map(classer).sort((a, b) => RANG[a] - RANG[b])[0];
 }
 
+/* Un paquet npm installé sous un autre (seconde version d'une même bibliothèque)
+   est imbriqué dans le composant de celui-ci : il est livré aussi, il se compte. */
+const aplatir = composants => (composants ?? []).flatMap(c => [c, ...aplatir(c.components)]);
+
 // --- Lecture des SBOM ---------------------------------------------------------
 function lire(chemin, ecosysteme) {
   if (!existsSync(chemin)) {
@@ -186,11 +190,12 @@ function lire(chemin, ecosysteme) {
       }
     }
   }
-  const parRef = new Map((bom.components || []).map(c => [c['bom-ref'], c]));
+  const composants = aplatir(bom.components);
+  const parRef = new Map(composants.map(c => [c['bom-ref'], c]));
   const nomDe = c => (c.group ? `${c.group}:` : (ecosysteme === 'npm' ? ':' : '')) + c.name;
 
   const horsGestionnaire = c => (c.properties || []).some(p => p.name === 'ged:origine' && p.value === 'hors-gestionnaire');
-  return (bom.components || []).filter(c => !horsGestionnaire(c)).map(c => {
+  return composants.filter(c => !horsGestionnaire(c)).map(c => {
     const cle = nomDe(c);
     const { ids, verifiee, choixGroupe } = licencesDe(c, cle);
     const direct = directs.has(c['bom-ref']);
