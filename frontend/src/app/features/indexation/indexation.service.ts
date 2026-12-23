@@ -50,13 +50,15 @@ export class IndexationService {
    * des index, contrôle de type et lecture des dates y vivent déjà. Les
    * réécrire en TypeScript les ferait diverger au premier changement de règle.
    */
-  apercu(typeDocumentId: string, fichier: File): Observable<Apercu> {
+  apercu(typeDocumentId: string, fichier: File, nomSeul = false): Observable<Apercu> {
     /* Le fichier accompagne la demande : le serveur en contrôle la taille et le
        type et, si la lecture du contenu est activée (demande 2), en lit les
        premières pages pour les repères des index. Il n'est PAS conservé : lu en
-       mémoire puis oublié. Le dépôt reste un geste distinct. */
+       mémoire puis oublié. Le dépôt reste un geste distinct.
+       `nomSeul` : ZIP, photo ou vidéo, que le serveur ne lit pas ; inutile d'envoyer
+       deux fois un fichier de 200 Mo. */
     const fd = new FormData();
-    fd.append('file', fichier);
+    if (!nomSeul) fd.append('file', fichier);
     fd.append('typeDocumentId', String(typeDocumentId));
     fd.append('nomFichier', fichier.name);
     return this.http.post<Apercu>(`${API_BASE}/indexation/apercu`, fd);

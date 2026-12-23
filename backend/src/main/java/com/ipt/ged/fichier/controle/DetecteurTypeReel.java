@@ -28,6 +28,10 @@ import java.util.zip.ZipInputStream;
  * est faite ici en lisant {@code [Content_Types].xml}, la déclaration normative
  * du paquet (ECMA-376 partie 2) : c'est aussi elle qui révèle les variantes à
  * macros ({@code docm}, {@code xlsm}), refusées par défaut.
+ *
+ * <p>Même manque pour les vidéos : par la seule signature, Tika rend un MP4
+ * comme QuickTime et ne distingue pas WebM de Matroska. La marque du conteneur
+ * est lue ici, pour que l'aperçu soit servi sous un type que le navigateur lit.
  */
 public class DetecteurTypeReel {
 
@@ -72,10 +76,47 @@ public class DetecteurTypeReel {
             throw new UncheckedIOException("Lecture du fichier pour la détection de type impossible", e);
         }
         String base = type.getBaseType().toString();
-        if ("application/zip".equals(base) || "application/x-tika-ooxml".equals(base)) {
-            return affinerOoxml(source, base);
+        return switch (base) {
+            case FormatsReconnus.ZIP, "application/x-tika-ooxml" -> affinerOoxml(source, base);
+            case FormatsReconnus.QUICKTIME, FormatsReconnus.MP4, "application/mp4" -> affinerMp4(source, base);
+            case "application/x-matroska", FormatsReconnus.MATROSKA, FormatsReconnus.WEBM -> affinerMatroska(source);
+            case "image/heif" -> FormatsReconnus.HEIC;
+            default -> base;
+        };
+    }
+
+    /**
+     * Famille MP4 (ISO/IEC 14496-12) : le bloc {@code ftyp}, en tête du fichier, porte la marque
+     * du format. Un QuickTime d'avant 2005 n'en a pas : le type rendu par Tika reste.
+     */
+    private static String affinerMp4(SourceFichier source, String parDefaut) {
+        String tete = tete(source, 12);
+        if (tete.length() < 12 || !tete.startsWith("ftyp", 4)) return parDefaut;
+        String marque = tete.substring(8, 12);
+        if (marque.equals("qt  ")) return FormatsReconnus.QUICKTIME;
+        if (marque.startsWith("M4V")) return FormatsReconnus.M4V;
+        if (marque.startsWith("3g")) return FormatsReconnus.VIDEO_3GPP;
+        if (MARQUES_HEIC.contains(marque)) return FormatsReconnus.HEIC;
+        // Son seul (M4A, livre audio) et autres images (AVIF, RAW Canon) : ni vidéo ni image admise.
+        if (marque.startsWith("M4A") || marque.startsWith("M4B") || marque.startsWith("M4P")) return "audio/mp4";
+        if (marque.startsWith("avi") || marque.equals("crx ")) return "application/octet-stream";
+        return FormatsReconnus.MP4;
+    }
+
+    private static final java.util.Set<String> MARQUES_HEIC =
+            java.util.Set.of("heic", "heix", "heim", "heis", "hevc", "hevx", "mif1", "msf1");
+
+    /** Matroska et WebM ont le même conteneur (EBML) : le champ DocType, dans l'en-tête, les distingue. */
+    private static String affinerMatroska(SourceFichier source) {
+        return tete(source, 64).contains("webm") ? FormatsReconnus.WEBM : FormatsReconnus.MATROSKA;
+    }
+
+    private static String tete(SourceFichier source, int octets) {
+        try (InputStream in = source.ouvrir()) {
+            return new String(in.readNBytes(octets), StandardCharsets.ISO_8859_1);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Lecture du fichier pour la détection de type impossible", e);
         }
-        return base;
     }
 
     private static String affinerOoxml(SourceFichier source, String parDefaut) {

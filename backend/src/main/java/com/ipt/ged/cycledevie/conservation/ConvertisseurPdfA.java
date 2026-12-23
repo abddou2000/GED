@@ -66,6 +66,12 @@ public class ConvertisseurPdfA {
         }
     }
 
+    /** Une copie PDF/A a-t-elle un sens pour ce format ? Non pour une archive ZIP ou une vidéo. */
+    public static boolean prevue(String typeMime) {
+        String mime = typeMime != null ? typeMime.toLowerCase() : "";
+        return mime.equals("application/pdf") || mime.startsWith("image/") || FILTRES.containsKey(mime);
+    }
+
     /** Cible LibreOffice : export PDF avec « SelectPdfVersion = 2 » (PDF/A-2b). */
     static String cibleLibreOffice(String filtre) {
         return "pdf:" + filtre + ":{\"SelectPdfVersion\":{\"type\":\"long\",\"value\":\"2\"}}";

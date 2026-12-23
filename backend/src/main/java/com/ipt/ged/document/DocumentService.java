@@ -29,6 +29,7 @@ import com.ipt.ged.document.evenement.VersionRestauree;
 import com.ipt.ged.fichier.Refus;
 import com.ipt.ged.fichier.StockageChiffre;
 import com.ipt.ged.fichier.controle.ControleFichiers;
+import com.ipt.ged.fichier.controle.FormatsReconnus;
 import com.ipt.ged.fichier.controle.SourceFichier;
 import com.ipt.ged.ocr.file.EnfilageOcr;
 import com.ipt.ged.ocr.file.StatutOcr;
@@ -1151,6 +1152,10 @@ public class DocumentService {
 
     private Optional<StatutOcr> enfilerOcr(UploadDocument d, DocumentVersion v) {
         if (!ocr.actif()) return Optional.empty();
+        // ZIP, photos, vidéos : rangés tels quels, sans lecture du contenu (remarque MMED du 23/12/2026).
+        if (d.getTypeDocument() != null && FormatsReconnus.rangesTelsQuels(d.getTypeDocument().formatsAutorises())) {
+            return Optional.empty();
+        }
         // Le job est écrit en JDBC, avec clés étrangères vers la fiche et la
         // version : elles doivent être en base (même transaction) avant lui.
         versionRepo.flush();

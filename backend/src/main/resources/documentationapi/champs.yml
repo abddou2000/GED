@@ -305,7 +305,7 @@ champs:
   workspace: {description: "Espace de travail du document.", exemple: null}
   planIndexationId: {description: "Identifiant du plan d'indexation du type ; nul si le type n'en a pas.", exemple: "0192f0a6-5555-7d1e-9f20-3a4b5c6d7e8f"}
   planIndexation: {description: "Plan d'indexation du type.", exemple: null}
-  typeAutorise: {description: "Extensions de fichier acceptées pour ce type.", exemple: [pdf, docx]}
+  typeAutorise: {description: "Formats de fichier acceptés pour ce type : des extensions (pdf, docx, zip…), `image` (tous les formats d'image reconnus) et `video` (toutes les vidéos). Un type qui n'accepte que zip, image ou video range les fichiers tels quels : leur contenu n'est ni lu ni proposé à l'indexation.", exemple: [pdf, docx]}
   tailleMaxMo: {description: "Taille maximale d'un fichier de ce type, en Mo (DAT §6.1.5).", exemple: 100}
   nomDuPlan: {description: "Nom du plan d'indexation.", exemple: "Plan des marchés"}
   modeIndexation: {description: "Mode d'indexation : vrai = automatique, faux = manuel.", exemple: true}

@@ -77,6 +77,58 @@ class DetecteurTypeReelTest {
         assertEquals(Set.of("application/pdf"), FormatsReconnus.typesAdmis(List.of("PDF")));
         assertTrue(FormatsReconnus.typesAdmis(List.of("csv")).contains("text/plain"));
         assertTrue(FormatsReconnus.typesAdmis(List.of("jpg")).contains("image/jpeg"));
-        assertTrue(FormatsReconnus.typesAdmis(List.of("exe", "zip")).isEmpty(), "une extension inconnue n'ouvre rien");
+        assertTrue(FormatsReconnus.typesAdmis(List.of("exe", "rar")).isEmpty(), "une extension inconnue n'ouvre rien");
+    }
+
+    @Test
+    @DisplayName("Vidéos : la marque du conteneur distingue MP4, QuickTime, 3GPP, WebM et Matroska")
+    void videos() {
+        for (String marque : List.of("isom", "iso2", "mp41", "mp42", "avc1", "dash", "MSNV")) {
+            assertEquals("video/mp4", type(Echantillons.mp4(marque), "x"), marque);
+        }
+        assertEquals("video/x-m4v", type(Echantillons.mp4("M4V "), "x"));
+        assertEquals("video/quicktime", type(Echantillons.mp4("qt  "), "film.mp4"));
+        assertEquals("video/3gpp", type(Echantillons.mp4("3gp5"), "x"));
+        assertEquals("video/webm", type(Echantillons.ebml("webm"), "x"));
+        assertEquals("video/x-matroska", type(Echantillons.ebml("matroska"), "film.webm"));
+        assertEquals("image/heic", type(Echantillons.mp4("heic"), "photo.jpg"));
+        assertEquals("image/heic", type(Echantillons.mp4("mif1"), "photo.jpg"));
+        Set<String> videos = FormatsReconnus.typesAdmis(List.of("video"));
+        assertFalse(videos.contains(type(Echantillons.mp4("M4A "), "son.mp4")), "un son n'est pas une vidéo");
+        assertFalse(videos.contains(type(Echantillons.mp4("avif"), "x.mp4")), "une image AVIF n'est pas une vidéo");
+    }
+
+    @Test
+    @DisplayName("Choix « Image », « Vidéo » et « ZIP » d'un type : tous leurs formats, et eux seuls")
+    void choixGroupes() throws Exception {
+        assertEquals(List.of("zip", "jpg", "jpeg", "png", "gif", "bmp", "tif", "tiff", "webp", "heic"),
+                FormatsReconnus.extensions(List.of("ZIP", "image", "png")), "groupe développé, sans doublon");
+        assertEquals(List.of("pdf", "docx"), FormatsReconnus.extensions(List.of("pdf", " DOCX ")), "le reste est inchangé");
+
+        Set<String> images = FormatsReconnus.typesAdmis(List.of("image"));
+        for (String f : List.of("jpeg", "png", "tiff", "gif", "bmp")) {
+            assertTrue(images.contains(type(Echantillons.image(f), "x")), f);
+        }
+        assertFalse(images.contains(type(Echantillons.pdf(), "scan.jpg")));
+        Set<String> videos = FormatsReconnus.typesAdmis(List.of("video"));
+        assertTrue(videos.containsAll(List.of("video/mp4", "video/quicktime", "video/x-msvideo", "video/x-matroska",
+                "video/webm", "video/x-ms-wmv", "video/mpeg", "video/3gpp")));
+        assertTrue(videos.stream().allMatch(t -> t.startsWith("video/")));
+
+        assertEquals(Set.of("application/zip"), FormatsReconnus.typesAdmis(List.of("zip")));
+        assertEquals("application/zip", type(Echantillons.zipQuelconque(), "BID1.zip"));
+        assertFalse(FormatsReconnus.typesAdmis(List.of("zip")).contains(type(Echantillons.docx(), "contrat.zip")),
+                "un Word renommé en .zip reste un Word");
+        assertFalse(FormatsReconnus.typesAdmis(List.of("zip")).contains(type(Echantillons.executable(), "BID1.zip")));
+    }
+
+    @Test
+    @DisplayName("Rangé tel quel : seulement si le type ne reçoit que des ZIP, images ou vidéos")
+    void rangesTelsQuels() {
+        assertTrue(FormatsReconnus.rangesTelsQuels(List.of("zip")));
+        assertTrue(FormatsReconnus.rangesTelsQuels(List.of("Image", "video", "zip")));
+        assertFalse(FormatsReconnus.rangesTelsQuels(List.of("pdf", "image")), "les scans en image gardent leur lecture");
+        assertFalse(FormatsReconnus.rangesTelsQuels(List.of("jpg", "png")), "types d'avant : inchangés");
+        assertFalse(FormatsReconnus.rangesTelsQuels(List.of()), "aucun format fixé : liste par défaut");
     }
 }

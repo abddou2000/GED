@@ -1,4 +1,5 @@
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -8,7 +9,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { map } from 'rxjs/operators';
 import { AIDE_CODE_AUTOMATIQUE, CodeAutomatique } from '../../../core/code-automatique';
 import { TypeDocumentService } from '../type-document.service';
-import { FILE_TYPES, TypeDocument, TypeDocumentRequest, POINTS_DEPART } from '../type-document.model';
+import { FILE_TYPES, POINTS_DEPART, TAILLE_PLAFOND_MO, TypeDocument, TypeDocumentRequest, libelleFormat } from '../type-document.model';
 import { WorkspaceService } from '../../workspace/workspace.service';
 import { SelectOption } from '../../workspace/workspace.model';
 import { PlanIndexationService } from '../../plan-indexation/plan-indexation.service';
@@ -42,6 +43,7 @@ export class TypeDocumentForm implements OnInit {
   data = inject<DialogData>(MAT_DIALOG_DATA);
 
   readonly fileTypes = FILE_TYPES;
+  readonly plafondMo = TAILLE_PLAFOND_MO;
   workspaces = signal<SelectOption[]>([]);
   plans = signal<SelectOption[]>([]);
   loading = signal(false);
@@ -69,9 +71,19 @@ export class TypeDocumentForm implements OnInit {
 
   readonly pointsDepart = POINTS_DEPART;
 
+  private readonly formats = signal<string[]>([]);
+  readonly formatsChoisis = computed(() => this.formats().map(libelleFormat).join(', '));
+  /** ZIP, images et vidéos seulement : le serveur n'en lit pas le contenu (même règle côté API). */
+  readonly telQuel = computed(() => {
+    const f = this.formats();
+    return f.length > 0 && f.every(x => ['zip', 'image', 'video'].includes(x));
+  });
+
   get isEdit(): boolean { return !!this.data.type; }
 
   ngOnInit(): void {
+    this.form.get('typeAutorise')!.valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(f => this.suivreFormats(f ?? []));
     this.workspaceService.forSelect().subscribe(l => this.workspaces.set(l));
     this.planService.forSelect().subscribe(l => this.plans.set(l));
     if (!this.data.type) {
@@ -88,6 +100,18 @@ export class TypeDocumentForm implements OnInit {
         dureeConservationMois: t.dureeConservationMois ?? null, pointDepart: t.pointDepart ?? 'DATE_DOCUMENT',
         pointDepartIndexCode: t.pointDepartIndexCode ?? null, confidentialiteDefaut: t.confidentialiteDefaut ?? 'PUBLIC',
       });
+    }
+  }
+
+  /**
+   * Un ZIP ou une vidéo dépasse vite les 10 Mo proposés : à la création, la taille passe au
+   * plafond quand on coche l'un des deux, sauf si elle a déjà été saisie.
+   */
+  private suivreFormats(formats: string[]): void {
+    this.formats.set(formats);
+    const taille = this.form.get('tailleMaxMo')!;
+    if (!this.isEdit && taille.pristine && formats.some(f => f === 'zip' || f === 'video')) {
+      taille.setValue(TAILLE_PLAFOND_MO);
     }
   }
 

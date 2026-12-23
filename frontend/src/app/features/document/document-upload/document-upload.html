@@ -64,9 +64,15 @@
     </mat-form-field>
 
     <!-- Un type sans plan n'a aucun index : le dire tout de suite, plutôt que
-         de laisser l'opérateur s'étonner qu'on ne lui demande rien. -->
+         de laisser l'opérateur s'étonner qu'on ne lui demande rien. Pour un ZIP,
+         une photo ou une vidéo c'est voulu : une information, pas une alerte. -->
     @if (typeChoisi(); as t) {
-      @if (!t.plan) {
+      @if (!t.plan && t.telQuel) {
+        <p class="sans-plan tel-quel">
+          <mat-icon svgIcon="archive"></mat-icon>
+          <span>Fichier rangé tel quel : son contenu n'est pas lu, aucun index à saisir.</span>
+        </p>
+      } @else if (!t.plan) {
         <p class="sans-plan">
           <mat-icon svgIcon="alert"></mat-icon>
           <span>

@@ -131,6 +131,23 @@ class ArchivageApiTest extends BaseCycleDeVieApiTest {
     }
 
     @Test
+    @DisplayName("ZIP et vidéo (remarques MMED du 23/12/2026) : archivés sans copie PDF/A, l'original fait foi")
+    void archivageTelQuel() throws Exception {
+        UUID telsQuels = type(espace("Concurrents " + suffixe, null), "zip,video");
+        for (var f : java.util.Map.of("BID-1.zip", Echantillons.zipQuelconque(), "film.mp4", Echantillons.mp4("isom")).entrySet()) {
+            UUID doc = deposer(telsQuels, f.getKey(), f.getKey(), "application/octet-stream", f.getValue());
+            mvc.perform(post("/api/v1/documents/" + doc + "/archivage"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.issue").value("ANOMALIE"));
+            mvc.perform(get("/api/v1/documents/" + doc)).andExpect(jsonPath("$.statutConservation").value("ARCHIVE"));
+            mvc.perform(get("/api/v1/documents/" + doc + "/conservation"))
+                    .andExpect(jsonPath("$.copie.motif").value(
+                            org.hamcrest.Matchers.containsString("l'original est conservé tel quel")));
+            assertArrayEquals(f.getValue(), flux("/api/v1/documents/" + doc + "/download"), "le fichier déposé est servi");
+        }
+    }
+
+    @Test
     @DisplayName("Word sans LibreOffice : archivé avec son original, copie ECHEC signalée (anomalie), original servi")
     void conversionEnEchec() throws Exception {
         // Profil de test : binaire soffice introuvable, que LibreOffice soit installé

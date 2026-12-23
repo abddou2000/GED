@@ -114,8 +114,8 @@
               @for (f of t.typeAutorise; track f) {
                 <mat-icon class="fmt" [class]="'fmt-' + f"
                           [svgIcon]="iconeFormat(f)"
-                          [matTooltip]="f.toUpperCase()"
-                          [attr.aria-label]="f.toUpperCase()"></mat-icon>
+                          [matTooltip]="libelleFormat(f)"
+                          [attr.aria-label]="libelleFormat(f)"></mat-icon>
               }
               @if (!t.typeAutorise.length) { <span class="muted">—</span> }
             </span>

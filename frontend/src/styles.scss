@@ -212,6 +212,8 @@ button.mdc-button, button.mat-mdc-icon-button, .mat-mdc-menu-item {
 .mat-mdc-dialog-container .mdc-dialog__surface { border-radius: var(--r-card); box-shadow: var(--sh-pop); }
 .mat-mdc-snack-bar-container .mdc-snackbar__surface { border-radius: var(--r-md); box-shadow: var(--sh-pop); }
 .mat-mdc-select-panel { border-radius: 12px; box-shadow: var(--sh-pop); }
+/* Formats d'un type de document : les huit choix visibles sans défiler (ZIP, Image et Vidéo sont en bas). */
+.panneau-formats.mat-mdc-select-panel { max-height: 440px; }
 
 /* ------------------------------------------------------------
    Dialogues — une seule écriture pour toute l'application.

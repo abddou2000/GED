@@ -21,7 +21,7 @@ import { IndexationService } from '../../indexation/indexation.service';
 import { versDate, versIso } from '../../../core/dates';
 import { filtrerParMots } from '../../../core/choix-recherche/filtrer-par-mots';
 import { TypeDocumentService } from '../../type-document/type-document.service';
-import { DossierDepot, SelectOption } from '../../type-document/type-document.model';
+import { DossierDepot, SelectOption, TAILLE_PLAFOND_MO } from '../../type-document/type-document.model';
 import { NIVEAUX_CONFIDENTIALITE } from '../document.model';
 import { Apercu, Proposition, lireBooleen } from '../../indexation/indexation.model';
 import { EtiquetteService } from '../../etiquette/etiquette.service';
@@ -46,7 +46,7 @@ interface ChampApercu extends Proposition {}
  * sur un refus laisserait la requête précédente arriver et repeupler des champs
  * qui ne correspondent plus à rien.</p>
  */
-type DemandeApercu = { typeId: string; fichier: File } | null;
+type DemandeApercu = { typeId: string; fichier: File; nomSeul: boolean } | null;
 
 /**
  * Dossiers dont le chemin contient tous les mots tapés, dans n'importe quel
@@ -377,7 +377,7 @@ export class DocumentUpload implements OnInit {
         /* L'erreur est absorbée ICI, dans l'observable interne : la laisser
            remonter terminerait le flux, et plus aucun aperçu ne partirait de
            la fenêtre. Un aperçu indisponible n'empêche pas de déposer. */
-        return this.indexation.apercu(d.typeId, d.fichier).pipe(catchError(() => of(null)));
+        return this.indexation.apercu(d.typeId, d.fichier, d.nomSeul).pipe(catchError(() => of(null)));
       }),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe(a => {
@@ -401,7 +401,7 @@ export class DocumentUpload implements OnInit {
 
   /** Plafond du serveur (`spring.servlet.multipart.max-file-size`). Un type
       qui déclarerait davantage se heurterait quand même à lui. */
-  private static readonly PLAFOND_SERVEUR_MO = 100;
+  private static readonly PLAFOND_SERVEUR_MO = TAILLE_PLAFOND_MO;
 
   /**
    * Le nom sera composé par la GED : le plan du type porte une charte « Auto ».
@@ -697,7 +697,7 @@ export class DocumentUpload implements OnInit {
       this.viderApercu();
       return;
     }
-    this.demandesApercu.next({ typeId: type.id, fichier });
+    this.demandesApercu.next({ typeId: type.id, fichier, nomSeul: !!type.telQuel });
   }
 
   /**

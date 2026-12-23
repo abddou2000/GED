@@ -31,6 +31,7 @@ import { Conservation } from '../../cycle-de-vie/cycle-de-vie.model';
 import { EmployeService } from '../../../core/employe.service';
 import { DocumentDesignes } from '../document-designes/document-designes';
 import { DocumentEmplacements } from '../document-emplacements/document-emplacements';
+import { LecteurMedia } from '../lecteur-media/lecteur-media';
 import { ModulesService } from '../../../core/modules.service';
 
 /** Une valeur d'index déjà enregistrée pour ce document. */
@@ -52,7 +53,7 @@ interface ValeurIndex {
   imports: [
     RouterLink, ReactiveFormsModule, MatButtonModule, MatIconModule, MatTooltipModule,
     MatFormFieldModule, MatInputModule, CHAMP_DATE, MatSelectModule, MatSlideToggleModule, MatTableModule,
-    CircuitDocument, DocumentDesignes, DocumentEmplacements,
+    CircuitDocument, DocumentDesignes, DocumentEmplacements, LecteurMedia,
   ],
   templateUrl: './document-detail.html',
   styleUrl: './document-detail.scss',
@@ -497,6 +498,8 @@ export class DocumentDetail implements OnInit, OnDestroy {
   /** URL d'objet locale du fichier affiché ; révoquée à la fermeture et en quittant la fiche. */
   private apercuHref: string | null = null;
   apercuUrl = signal<SafeResourceUrl | null>(null);
+  /** Le fichier affiché est une image ou une vidéo : son URL locale et son type. */
+  apercuMedia = signal<{ src: string; type: string } | null>(null);
   apercuEtat = signal<'ferme' | 'chargement' | 'ouvert' | 'indisponible'>('ferme');
 
   /** Version montrée par l'aperçu intégré : la principale, sinon la plus récente. */
@@ -519,6 +522,7 @@ export class DocumentDetail implements OnInit, OnDestroy {
         this.liberer();
         this.apercuHref = URL.createObjectURL(blob);
         this.apercuUrl.set(this.assainisseur.bypassSecurityTrustResourceUrl(this.apercuHref));
+        this.apercuMedia.set(LecteurMedia.gere(blob.type) ? { src: this.apercuHref, type: blob.type } : null);
         this.apercuEtat.set('ouvert');
       },
       error: (e: HttpErrorResponse) => {
@@ -536,6 +540,7 @@ export class DocumentDetail implements OnInit, OnDestroy {
   fermerApercu(): void {
     this.liberer();
     this.apercuUrl.set(null);
+    this.apercuMedia.set(null);
     this.apercuEtat.set('ferme');
   }
 

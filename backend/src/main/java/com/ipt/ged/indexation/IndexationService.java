@@ -7,6 +7,7 @@ import com.ipt.ged.common.Limites;
 import com.ipt.ged.common.PageResponse;
 import com.ipt.ged.document.ContraintesDepot;
 import com.ipt.ged.fichier.controle.ControleFichiers;
+import com.ipt.ged.fichier.controle.FormatsReconnus;
 import com.ipt.ged.fichier.controle.ReglesDepot;
 import com.ipt.ged.fichier.controle.SourceFichier;
 import com.ipt.ged.document.UploadDocument;
@@ -410,7 +411,8 @@ public class IndexationService {
         LectureContenuDepot.ContenuLu contenu = null;
         if (fichier != null && !fichier.isEmpty()) {
             ReglesDepot regles = controleFichiers.regles(type.getTailleMaxMo(), type.formatsAutorises());
-            if (lecture.actif() && champs.stream().anyMatch(c -> !c.listeReperes().isEmpty())) {
+            if (lecture.actif() && !FormatsReconnus.rangesTelsQuels(type.formatsAutorises())
+                    && champs.stream().anyMatch(c -> !c.listeReperes().isEmpty())) {
                 contenu = lecture.lire(fichier, type, regles);
             } else {
                 controleFichiers.verifierTailleEtType(SourceFichier.de(fichier), regles);

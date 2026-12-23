@@ -132,7 +132,11 @@
             </button>
           </span>
         </div>
-        <iframe class="apercu-cadre" [src]="url" title="Aperçu du document"></iframe>
+        @if (apercuMedia(); as m) {
+          <app-lecteur-media class="apercu-cadre" [src]="m.src" [type]="m.type" titre="Aperçu du document"></app-lecteur-media>
+        } @else {
+          <iframe class="apercu-cadre" [src]="url" title="Aperçu du document"></iframe>
+        }
       </div>
     } @else if (apercuEtat() === 'indisponible') {
       <div class="card apercu-integre">

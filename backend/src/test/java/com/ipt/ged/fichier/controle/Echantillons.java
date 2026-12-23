@@ -116,6 +116,27 @@ public final class Echantillons {
         return out.toByteArray();
     }
 
+    /** Vidéo ou image de la famille MP4 : son bloc d'en-tête {@code ftyp}, avec la marque donnée. */
+    public static byte[] mp4(String marque) {
+        byte[] b = new byte[512];
+        b[3] = 0x18;
+        System.arraycopy(("ftyp" + marque).getBytes(StandardCharsets.US_ASCII), 0, b, 4, 8);
+        System.arraycopy("isommp42".getBytes(StandardCharsets.US_ASCII), 0, b, 16, 8);
+        System.arraycopy("mdat".getBytes(StandardCharsets.US_ASCII), 0, b, 28, 4);
+        return b;
+    }
+
+    /** En-tête EBML d'une vidéo WebM ({@code docType = "webm"}) ou Matroska ({@code "matroska"}). */
+    public static byte[] ebml(String docType) {
+        byte[] b = new byte[512];
+        byte[] type = docType.getBytes(StandardCharsets.US_ASCII);
+        byte[] tete = {0x1A, 0x45, (byte) 0xDF, (byte) 0xA3, (byte) (0x80 + type.length + 3), 0x42, (byte) 0x82,
+                (byte) (0x80 + type.length)};
+        System.arraycopy(tete, 0, b, 0, tete.length);
+        System.arraycopy(type, 0, b, tete.length, type.length);
+        return b;
+    }
+
     /** En-tête d'exécutable Windows (MZ … PE). */
     public static byte[] executable() {
         byte[] b = new byte[512];

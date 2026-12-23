@@ -102,6 +102,10 @@ public class CopiesConservation {
             CopieValide c = existante.get();
             return new Production("VALIDE", c.cleFichierId(), c.empreinte(), c.tailleOctets(), null, null, true);
         }
+        if (!ConvertisseurPdfA.prevue(typeMime)) {
+            // ZIP, vidéo : l'original chiffré est l'archive. Le déchiffrer (200 Mo au plus) ne servirait à rien.
+            return Production.echec("format " + typeMime + " non convertible, l'original est conservé tel quel");
+        }
         Path dossier = null;
         try {
             Files.createDirectories(travail);

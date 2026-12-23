@@ -61,4 +61,55 @@ describe('DocumentUpload', () => {
     depot.flush({ id: 'd1', statutIndexation: 'SANS_PLAN' });
     expect(fermetures).toEqual(['sans-plan']);
   });
+
+  /** Remarques MMED du 23/12/2026 : ZIP des concurrents, photos et vidéos, jusqu'à 200 Mo. */
+  it('ZIP, photo et vidéo acceptés jusqu\'au plafond du serveur ; le reste est refusé avant l\'envoi', () => {
+    const f = TestBed.createComponent(DocumentUpload);
+    f.detectChanges();
+    for (const r of serveur.match(() => true)) {
+      if (r.request.url.endsWith('/for-select')) {
+        r.flush([{ id: 't1', name: 'Dossier concurrent', formats: ['zip', 'jpg', 'jpeg', 'mp4'], telQuel: true, tailleMaxMo: 200 }]);
+      } else r.flush({ content: [], total: 0, page: 0, size: 0, totalPages: 0 });
+    }
+    f.detectChanges();
+    f.componentInstance.form.patchValue({ typeDocumentId: 't1' });
+    const choisir = (nom: string, mo: number): string => {
+      const fichier = new File(['x'], nom);
+      Object.defineProperty(fichier, 'size', { value: mo * 1024 * 1024 });
+      f.componentInstance.onFile({ target: { files: [fichier] } } as unknown as Event);
+      f.detectChanges();
+      return (f.nativeElement as HTMLElement).textContent!;
+    };
+    for (const nom of ['BID-1.zip', 'photo.JPG', 'film.mp4']) {
+      const texte = choisir(nom, 190);
+      expect(texte, nom).not.toContain('la limite est de');
+      expect(texte, nom).not.toContain('n\'accepte que');
+    }
+    expect((f.nativeElement as HTMLElement).textContent).toContain('Fichier rangé tel quel');
+    expect((f.nativeElement as HTMLElement).textContent).not.toContain("n'a pas de plan d'indexation");
+    expect(choisir('film.mp4', 201)).toContain('la limite est de 200 Mo');
+    expect(choisir('BID-1.rar', 5)).toContain('n\'accepte que les fichiers .zip, .jpg, .jpeg, .mp4');
+    serveur.expectNone(r => r.url.includes('/indexation/apercu'));   // type sans plan : rien à lire
+  });
+
+  it('ZIP d\'un type à index : les index sont proposés par le nom, le fichier n\'est pas envoyé deux fois', () => {
+    const f = TestBed.createComponent(DocumentUpload);
+    f.detectChanges();
+    const types = [{ id: 't1', name: 'Dossier concurrent', plan: 'Concurrents', formats: ['zip'], telQuel: true },
+      { id: 't2', name: 'Décompte', plan: 'Décomptes', formats: ['pdf'], telQuel: false }];
+    for (const r of serveur.match(() => true)) {
+      if (r.request.url.endsWith('/for-select')) r.flush(types);
+      else r.flush({ content: [], total: 0, page: 0, size: 0, totalPages: 0 });
+    }
+    f.detectChanges();
+    const corps = (type: string, nom: string): FormData => {
+      f.componentInstance.form.patchValue({ typeDocumentId: type });
+      f.componentInstance.onFile({ target: { files: [new File(['x'], nom)] } } as unknown as Event);
+      return serveur.match(r => r.url.endsWith('/indexation/apercu')).at(-1)!.request.body as FormData;
+    };
+    const zip = corps('t1', '02-2025_BID-1.zip');
+    expect(zip.get('nomFichier')).toBe('02-2025_BID-1.zip');
+    expect(zip.has('file')).toBe(false);
+    expect(corps('t2', 'decompte.pdf').has('file')).toBe(true);
+  });
 });

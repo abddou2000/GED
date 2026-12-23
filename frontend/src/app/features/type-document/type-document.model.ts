@@ -115,6 +115,8 @@ export interface SelectOption {
   plan?: string | null;
   /** Extensions acceptées, en minuscules. Vide = le type n'impose rien. */
   formats?: string[];
+  /** ZIP, images ou vidéos seulement : fichiers rangés tels quels, ni lus ni indexés. */
+  telQuel?: boolean;
   /** Taille maximale d'un fichier de ce type, en mégaoctets. */
   tailleMaxMo?: number;
   /**
@@ -140,11 +142,33 @@ export interface DossierDepot {
   dossierDuType: boolean;
 }
 
-/** Formats de fichier autorisés (fidèles à CCISTTA). */
-export const FILE_TYPES: { value: string; label: string }[] = [
+/** Formats de fichier proposés sur un type de document. */
+export interface FormatFichier {
+  value: string;
+  label: string;
+  /** Extensions couvertes par un choix groupé, rappelées dans la liste. */
+  detail?: string;
+}
+
+/**
+ * « ZIP », « Image » et « Vidéo » (remarques MMED du 23/12/2026) : fichiers rangés
+ * tels quels, sans lecture du contenu. Image et Vidéo valent pour tous leurs formats.
+ */
+export const FILE_TYPES: FormatFichier[] = [
   { value: 'pdf', label: 'PDF' },
   { value: 'docx', label: 'DOCX' },
   { value: 'doc', label: 'DOC' },
   { value: 'xlsx', label: 'XLSX' },
   { value: 'xls', label: 'XLS' },
+  { value: 'zip', label: 'ZIP' },
+  { value: 'image', label: 'Image', detail: 'JPG, PNG, TIFF, GIF, BMP, WEBP, HEIC' },
+  { value: 'video', label: 'Vidéo', detail: 'MP4, MOV, AVI, MKV, WEBM, WMV, MPG, 3GP' },
 ];
+
+/** Plafond du serveur par fichier, en Mo (DAT §6.1.5) : aucun type ne peut le dépasser. */
+export const TAILLE_PLAFOND_MO = 200;
+
+/** Nom d'un format à l'écran : « PDF », « Image », « Vidéo ». */
+export function libelleFormat(format: string): string {
+  return FILE_TYPES.find(f => f.value === format)?.label ?? format.toUpperCase();
+}

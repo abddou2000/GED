@@ -1,5 +1,6 @@
 package com.ipt.ged.document;
 
+import com.ipt.ged.fichier.controle.FormatsReconnus;
 import com.ipt.ged.typedocument.TypeDocument;
 
 import java.util.List;
@@ -24,7 +25,7 @@ public final class ContraintesDepot {
 
     /** Contrôle du seul format, quand aucun contenu n'accompagne le nom. */
     public static void validerFormat(TypeDocument type, String extension) {
-        List<String> autorises = type.formatsAutorises();
+        List<String> autorises = FormatsReconnus.extensions(type.formatsAutorises());
         if (!autorises.isEmpty() && !autorises.contains(extension.toLowerCase())) {
             throw new IllegalArgumentException("Format « ." + extension + " » non autorisé (autorisés : "
                     + String.join(", ", autorises) + ")");

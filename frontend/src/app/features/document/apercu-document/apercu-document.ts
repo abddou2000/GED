@@ -9,6 +9,7 @@ import { of, switchMap, throwError } from 'rxjs';
 import { NotifyService } from '../../../core/notify.service';
 import { DocumentItem } from '../document.model';
 import { DocumentService, messageErreurTelechargement } from '../document.service';
+import { LecteurMedia } from '../lecteur-media/lecteur-media';
 
 /** Ce que la fenêtre d'aperçu doit connaître du document. */
 export type DocumentApercu = Pick<DocumentItem, 'id' | 'name' | 'fileName' | 'extension' | 'versions'>;
@@ -21,7 +22,7 @@ export type DocumentApercu = Pick<DocumentItem, 'id' | 'name' | 'fileName' | 'ex
  */
 @Component({
   selector: 'app-apercu-document',
-  imports: [MatDialogModule, MatButtonModule, MatIconModule],
+  imports: [MatDialogModule, MatButtonModule, MatIconModule, LecteurMedia],
   template: `
     <div class="tete">
       <h2 class="titre"><mat-icon svgIcon="eye"></mat-icon><span>{{ doc.name }}</span></h2>
@@ -39,8 +40,9 @@ export type DocumentApercu = Pick<DocumentItem, 'id' | 'name' | 'fileName' | 'ex
     </div>
     <div class="corps">
       @switch (etat()) {
-        @case ('chargement') { <p class="etat">Ouverture de l'aperçu…</p> }
+        @case ('chargement') { <p class="etat">Ouverture de l'aperçu…{{ avancement() }}</p> }
         @case ('ouvert') { <iframe class="cadre" [src]="url()" [title]="'Aperçu de ' + doc.name"></iframe> }
+        @case ('media') { <app-lecteur-media [src]="href!" [type]="type" [titre]="'Aperçu de ' + doc.name"></app-lecteur-media> }
         @case ('indisponible') { <p class="etat">Aperçu indisponible pour ce format : utilisez « Télécharger ».</p> }
         @case ('erreur') { <p class="etat">Aperçu impossible. Réessayez dans un instant.</p> }
       }
@@ -65,10 +67,13 @@ export class ApercuDocument implements OnInit, OnDestroy {
   private readonly notify = inject(NotifyService);
   private readonly router = inject(Router);
 
-  protected readonly etat = signal<'chargement' | 'ouvert' | 'indisponible' | 'erreur'>('chargement');
+  protected readonly etat = signal<'chargement' | 'ouvert' | 'media' | 'indisponible' | 'erreur'>('chargement');
   protected readonly url = signal<SafeResourceUrl | null>(null);
   protected readonly telechargement = signal(false);
-  private href: string | null = null;
+  /** « 45 % », montré pour un fichier lourd seulement. */
+  protected readonly avancement = signal('');
+  protected href: string | null = null;
+  protected type = '';
   private detruit = false;
 
   /** Ouvre l'aperçu au-dessus de l'écran courant. */
@@ -85,17 +90,23 @@ export class ApercuDocument implements OnInit, OnDestroy {
       : this.service.get(this.doc.id).pipe(switchMap(d => of(d.versions ?? [])));
     versions.pipe(switchMap(vs => {
       const v = vs.find(x => x.principale) ?? vs[0];
-      return v ? this.service.apercu(v.id) : throwError(() => new HttpErrorResponse({ status: 415 }));
+      return v ? this.service.apercu(v.id, (recus, total) => this.suivre(recus, total)) : throwError(() => new HttpErrorResponse({ status: 415 }));
     })).subscribe({
       next: blob => {
         if (this.detruit) return;
         this.href = URL.createObjectURL(blob);
+        this.type = blob.type;
+        if (LecteurMedia.gere(blob.type)) { this.etat.set('media'); return; }
         // Volet des miniatures refermé : la page garde toute la largeur.
         this.url.set(this.assainisseur.bypassSecurityTrustResourceUrl(`${this.href}#navpanes=0`));
         this.etat.set('ouvert');
       },
       error: (e: HttpErrorResponse) => this.etat.set(e.status === 415 || e.status === 503 ? 'indisponible' : 'erreur'),
     });
+  }
+
+  private suivre(recus: number, total: number): void {
+    if (total > 5 * 1024 * 1024) this.avancement.set(` ${Math.round(100 * recus / total)} %`);
   }
 
   protected ouvrirFiche(): void {

@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpErrorResponse, HttpParams, HttpResponse } from '@angular/common/http';
-import { Observable, map, tap } from 'rxjs';
+import { HttpClient, HttpErrorResponse, HttpEventType, HttpParams, HttpResponse } from '@angular/common/http';
+import { Observable, filter, map, tap } from 'rxjs';
 import { API_BASE } from '../../core/api';
 import { AvecChampsIgnores, avecChampsIgnores } from '../../core/pagination';
 import { DocumentItem, DocumentRequest, FiltresDocuments, PageResult, Ref, RequeteRecherche } from './document.model';
@@ -203,12 +203,19 @@ export class DocumentService {
   }
 
   /**
-   * Aperçu d'une version (§6.1.6) : PDF ou image déchiffrés à la volée,
+   * Aperçu d'une version (§6.1.6) : PDF, image ou vidéo déchiffrés à la volée,
    * bureautique convertie en PDF. Même raison que le téléchargement pour
    * passer par HttpClient : le jeton doit accompagner la requête.
+   *
+   * @param progression reçoit les octets arrivés et le total : une vidéo peut peser 200 Mo.
    */
-  apercu(versionId: string): Observable<Blob> {
-    return this.http.get(`${API_BASE}/versions/${versionId}/apercu`, { responseType: 'blob' });
+  apercu(versionId: string, progression?: (recus: number, total: number) => void): Observable<Blob> {
+    return this.http.get(`${API_BASE}/versions/${versionId}/apercu`,
+      { responseType: 'blob', observe: 'events', reportProgress: !!progression }).pipe(
+      tap(e => { if (e.type === HttpEventType.DownloadProgress && e.total) progression?.(e.loaded, e.total); }),
+      filter(e => e.type === HttpEventType.Response),
+      map(e => e.body!),
+    );
   }
 
   /**

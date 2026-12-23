@@ -1,4 +1,4 @@
-import { provideHttpClient } from '@angular/common/http';
+import { HttpEventType, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
@@ -69,6 +69,55 @@ describe('ApercuDocument', () => {
     serveur.expectOne(`${API_BASE}/versions/v1/apercu`).flush(new Blob(), { status: 500, statusText: 'Panne' });
     f.detectChanges();
     expect(f.nativeElement.textContent).toContain('Aperçu impossible');
+  });
+
+  it('vidéo : lue dans la fenêtre ; codage inconnu du navigateur : renvoie au téléchargement', () => {
+    const f = ouvrir();
+    const el: HTMLElement = f.nativeElement;
+    serveur.expectOne(`${API_BASE}/versions/v1/apercu`).flush(new Blob(['film'], { type: 'video/mp4' }));
+    f.detectChanges();
+    expect(el.querySelector('iframe')).toBeNull();
+    const film = el.querySelector('video')!;
+    expect(film.getAttribute('src')).toBe('blob:apercu');
+    expect(film.controls).toBe(true);
+    film.dispatchEvent(new Event('error'));
+    f.detectChanges();
+    expect(el.querySelector('video')).toBeNull();
+    expect(el.textContent).toContain('Ce navigateur ne sait pas lire cette vidéo');
+  });
+
+  it("image : entière dans la fenêtre, un clic l'agrandit, un second la remet", () => {
+    const f = ouvrir();
+    const el: HTMLElement = f.nativeElement;
+    serveur.expectOne(`${API_BASE}/versions/v1/apercu`).flush(new Blob(['photo'], { type: 'image/jpeg' }));
+    f.detectChanges();
+    expect(el.querySelector('iframe')).toBeNull();
+    const image = el.querySelector('img')!;
+    expect(image.getAttribute('src')).toBe('blob:apercu');
+    expect(image.alt).toBe('Aperçu de RC');
+    const loupe = el.querySelector('button.loupe') as HTMLButtonElement;
+    expect(loupe.classList).not.toContain('agrandie');
+    loupe.click();
+    f.detectChanges();
+    expect(loupe.classList).toContain('agrandie');
+    loupe.click();
+    f.detectChanges();
+    expect(loupe.classList).not.toContain('agrandie');
+    image.dispatchEvent(new Event('error'));
+    f.detectChanges();
+    expect(el.textContent).toContain('Ce navigateur ne sait pas afficher cette image');
+  });
+
+  it("fichier lourd : l'avancement est montré ; fichier léger : non", () => {
+    const f = ouvrir();
+    const el: HTMLElement = f.nativeElement;
+    const requete = serveur.expectOne(`${API_BASE}/versions/v1/apercu`);
+    requete.event({ type: HttpEventType.DownloadProgress, loaded: 1000, total: 2000 });
+    f.detectChanges();
+    expect(el.textContent).not.toContain('%');
+    requete.event({ type: HttpEventType.DownloadProgress, loaded: 45_000_000, total: 100_000_000 });
+    f.detectChanges();
+    expect(el.textContent).toContain("Ouverture de l'aperçu… 45 %");
   });
 
   it('« Ouvrir la fiche » ferme la fenêtre et mène à la fiche', () => {

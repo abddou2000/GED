@@ -173,4 +173,31 @@ class ServicePrevisualisationTest {
         assertEquals(415, e.statut().value());
         assertEquals("APERCU_NON_DISPONIBLE", e.code());
     }
+
+    @Test
+    @DisplayName("TIFF : converti en PDF comme la bureautique, les navigateurs ne l'affichant pas")
+    void tiffConverti() throws Exception {
+        ServicePrevisualisation s = service(new ConvertisseurLibreOffice(FauxSoffice.commande(), Duration.ofSeconds(60)));
+        ServicePrevisualisation.Apercu a = s.ouvrir(deposer(Echantillons.image("tiff")), "image/tiff");
+        assertEquals("application/pdf", a.typeMime());
+        assertTrue(new String(lire(a), StandardCharsets.ISO_8859_1).startsWith("%PDF"));
+        assertTrue(fichiersEnClair().isEmpty());
+    }
+
+    @Test
+    @DisplayName("Vidéos : MP4, QuickTime et 3GPP servis en video/mp4, WebM tel quel ; les autres renvoient au téléchargement")
+    void videos() throws Exception {
+        ServicePrevisualisation s = service(new ConvertisseurLibreOffice(List.of("absent-xyz"), Duration.ofSeconds(5)));
+        byte[] film = Echantillons.mp4("qt  ");
+        for (String type : List.of("video/mp4", "video/x-m4v", "video/quicktime", "video/3gpp")) {
+            ServicePrevisualisation.Apercu a = s.ouvrir(deposer(film), type);
+            assertEquals("video/mp4", a.typeMime(), type);
+            assertArrayEquals(film, lire(a), "le fichier déposé, inchangé");
+        }
+        assertEquals("video/webm", s.ouvrir(deposer(Echantillons.ebml("webm")), "video/webm").typeMime());
+        for (String type : List.of("video/x-msvideo", "video/x-ms-wmv", "video/mpeg", "video/x-matroska", "image/heic")) {
+            ErreurFichierException e = assertThrows(ErreurFichierException.class, () -> s.ouvrir(deposer(film), type), type);
+            assertEquals("APERCU_NON_DISPONIBLE", e.code());
+        }
+    }
 }

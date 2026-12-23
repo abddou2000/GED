@@ -54,7 +54,7 @@
         </div>
         <div class="cartouche">
           <span class="val formats">
-            @if (t.typeAutorise.length) { {{ t.typeAutorise.join(' / ') }} }
+            @if (t.typeAutorise.length) { {{ formats(t) }} }
             @else { <span class="muted">—</span> }
           </span>
           <span class="lib">Types autorisés</span>

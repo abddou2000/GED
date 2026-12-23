@@ -68,6 +68,10 @@ describe('TypeDocumentDetail (ANO-F-015)', () => {
   const bouton = (f: ComponentFixture<unknown>, sel: string) =>
     (f.nativeElement as HTMLElement).querySelector(sel) as HTMLElement | null;
 
+  it('nomme les formats acceptés, choix groupés compris', () => {
+    expect(texte(ouvrir(type({ typeAutorise: ['pdf', 'zip', 'image', 'video'] })))).toContain('PDF / ZIP / Image / Vidéo');
+  });
+
   it('affiche le statut du type', () => {
     expect(texte(ouvrir(type()))).toContain('Actif');
   });

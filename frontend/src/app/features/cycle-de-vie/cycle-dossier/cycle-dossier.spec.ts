@@ -81,4 +81,23 @@ describe('CycleDossier', () => {
     inactifs.add('export');
     expect(present(ouvrir(), '.cycle')).toBe(false);
   });
+
+  it('ZIP ou vidéo archivé : le rapport dit « sans copie PDF/A », pas « anomalie »', () => {
+    const f = TestBed.createComponent(CycleDossier);
+    f.componentRef.setInput('dossierId', 'w1');
+    f.componentRef.setInput('dossierNom', 'Concurrents');
+    f.componentRef.setInput('peutArchiver', true);
+    f.detectChanges();
+    for (const r of serveur.match(req => req.url.includes('/archivage/'))) {
+      r.flush(r.request.url.endsWith('/jobs')
+        ? [{ id: 'j1', dossierId: 'w1', etat: 'TERMINE', total: 2, traites: 2, archives: 2, anomalies: 1, echecs: 0 }]
+        : { statutConservation: 'ARCHIVE' });
+    }
+    serveur.expectOne(req => req.url.endsWith('/jobs/j1/elements')).flush([{ documentId: 'd1', nom: 'BID-1', rang: 1,
+      resultat: 'ANOMALIE', motif: "format application/zip non convertible, l'original est conservé tel quel" }]);
+    f.detectChanges();
+    const texte = (f.nativeElement as HTMLElement).querySelector('.rapport')!.textContent!;
+    expect(texte).toContain("BID-1 — archivé sans copie PDF/A : format application/zip non convertible, l'original est conservé tel quel");
+    expect(texte).not.toContain('ANOMALIE');
+  });
 });

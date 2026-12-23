@@ -20,9 +20,10 @@ import java.util.UUID;
  * Prévisualisation en ligne (§6.1.6).
  *
  * <ul>
- *   <li><b>PDF, images, texte</b> : servis déchiffrés à la volée, en flux ;
- *       aucune copie en clair n'est écrite, nulle part.</li>
- *   <li><b>Bureautique</b> : converti en PDF par LibreOffice au premier
+ *   <li><b>PDF, images, texte, vidéos lisibles par le navigateur</b> : servis
+ *       déchiffrés à la volée, en flux ; aucune copie en clair n'est écrite,
+ *       nulle part.</li>
+ *   <li><b>Bureautique et TIFF</b> : converti en PDF par LibreOffice au premier
  *       affichage ; la copie de prévisualisation est rangée dans un cache
  *       <b>chiffré</b> comme tout fichier (sa propre DEK dans
  *       {@code cle_fichier}), puis servie comme un PDF.</li>
@@ -42,8 +43,14 @@ public class ServicePrevisualisation {
     private static final Logger log = LoggerFactory.getLogger(ServicePrevisualisation.class);
     private static final String PDF = FormatsReconnus.PDF;
     /** Formats que le navigateur affiche nativement, servis sans conversion. */
-    private static final Set<String> DIRECTS = Set.of(PDF, "image/png", "image/jpeg", "image/gif", "image/tiff",
-            "image/bmp", FormatsReconnus.TEXTE, "text/csv");
+    private static final Set<String> DIRECTS = Set.of(PDF, "image/png", "image/jpeg", "image/gif",
+            "image/bmp", FormatsReconnus.WEBP, FormatsReconnus.WEBM, FormatsReconnus.TEXTE, "text/csv");
+    /**
+     * Vidéos de la famille MP4, toutes servies {@code video/mp4} : le navigateur lit leur contenu
+     * mais télécharge ce qu'on lui annonce comme QuickTime ou 3GPP.
+     */
+    private static final Set<String> FAMILLE_MP4 = Set.of(FormatsReconnus.MP4, FormatsReconnus.M4V,
+            FormatsReconnus.QUICKTIME, FormatsReconnus.VIDEO_3GPP);
 
     private final StockageChiffre documents;
     private final StockageChiffre cache;
@@ -72,7 +79,10 @@ public class ServicePrevisualisation {
             String servi = typeMime.startsWith("text/") ? "text/plain;charset=" + StandardCharsets.UTF_8.name() : typeMime;
             return new Apercu(documents.lire(fichierId), servi, documents.tailleEnClair(fichierId));
         }
-        if (!FormatsReconnus.bureautique(typeMime)) {
+        if (FAMILLE_MP4.contains(typeMime)) {
+            return new Apercu(documents.lire(fichierId), FormatsReconnus.MP4, documents.tailleEnClair(fichierId));
+        }
+        if (!FormatsReconnus.convertiEnPdf(typeMime)) {
             throw Refus.apercuNonDisponible(typeMime);
         }
         UUID idCache = idCache(fichierId);

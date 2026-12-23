@@ -56,7 +56,7 @@
       @if (anomalies().length) {
         <ul class="rapport">
           @for (e of anomalies(); track e.documentId) {
-            <li><a [routerLink]="['/televerser', e.documentId]">{{ e.nom }}</a> — {{ e.resultat }} : {{ e.motif }}</li>
+            <li><a [routerLink]="['/televerser', e.documentId]">{{ e.nom }}</a> — {{ e.resultat === 'ANOMALIE' ? 'archivé sans copie PDF/A' : e.resultat }} : {{ e.motif }}</li>
           }
         </ul>
       }

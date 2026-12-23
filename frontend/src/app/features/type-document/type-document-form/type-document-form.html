@@ -51,11 +51,15 @@
     <div class="row">
       <mat-form-field appearance="outline" class="grow">
         <mat-label>Type de fichier</mat-label>
-        <mat-select formControlName="typeAutorise" multiple>
+        <mat-select formControlName="typeAutorise" multiple panelClass="panneau-formats">
+          <mat-select-trigger>{{ formatsChoisis() }}</mat-select-trigger>
           @for (f of fileTypes; track f.value) {
-            <mat-option [value]="f.value">{{ f.label }}</mat-option>
+            <mat-option [value]="f.value">{{ f.label }}
+              @if (f.detail) { <span class="detail-format">{{ f.detail }}</span> }
+            </mat-option>
           }
         </mat-select>
+        @if (telQuel()) { <mat-hint>Rangés tels quels, sans lecture du contenu</mat-hint> }
         @if (form.get('typeAutorise')?.touched && form.get('typeAutorise')?.invalid) {
           <mat-error>Au moins un format est requis</mat-error>
         }
@@ -63,6 +67,7 @@
       <mat-form-field appearance="outline" class="sm">
         <mat-label>Taille max (Mo)</mat-label>
         <input matInput type="number" formControlName="tailleMaxMo" min="5" />
+        <mat-hint>{{ plafondMo }} Mo au plus</mat-hint>
         @if (form.get('tailleMaxMo')?.touched && form.get('tailleMaxMo')?.invalid) {
           <mat-error>5 Mo minimum</mat-error>
         }

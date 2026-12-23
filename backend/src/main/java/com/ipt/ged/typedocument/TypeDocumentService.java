@@ -241,7 +241,9 @@ public class TypeDocumentService {
                        de dépôt s'en sert pour ne pas faire saisir un nom qu'il
                        remplacera juste après. */
                     m.put("charteAuto", t.getPlanIndexation() != null && !t.getPlanIndexation().isManuel());
-                    m.put("formats", t.formatsAutorises());
+                    m.put("formats", com.ipt.ged.fichier.controle.FormatsReconnus.extensions(t.formatsAutorises()));
+                    // ZIP, images, vidéos seulement : rien à lire ni à indexer, le dépôt le dit.
+                    m.put("telQuel", com.ipt.ged.fichier.controle.FormatsReconnus.rangesTelsQuels(t.formatsAutorises()));
                     m.put("tailleMaxMo", t.getTailleMaxMo());
                     return m;
                 })

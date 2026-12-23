@@ -180,4 +180,24 @@ describe('DocumentDetail', () => {
     conf.detectChanges();
     expect(conf.nativeElement.querySelector('app-document-designes')).toBeTruthy();
   });
+
+  it('« Aperçu » dans la fiche : la page pour un PDF, le lecteur pour une vidéo (remarque MMED du 23/12/2026)', () => {
+    URL.createObjectURL = vi.fn(() => 'blob:fichier');
+    URL.revokeObjectURL = vi.fn();
+    const versions = [{ id: 'v1', fileName: 'film.mp4', observation: null, principale: true, sizeLabel: '1 Mo', createdAt: '' }];
+    const f = ouvrir(doc({ versions } as unknown as Partial<DocumentItem>));
+    const el: HTMLElement = f.nativeElement;
+    const apercu = (type: string) => {
+      (el.querySelector('button.btn-apercu') as HTMLButtonElement).click();
+      serveur.expectOne(`${API_BASE}/versions/v1/apercu`).flush(new Blob(['x'], { type }));
+      f.detectChanges();
+    };
+    apercu('application/pdf');
+    expect(el.querySelector('iframe.apercu-cadre')?.getAttribute('src')).toBe('blob:fichier');
+    (el.querySelector('button.btn-apercu') as HTMLButtonElement).click();   // masquer
+    f.detectChanges();
+    apercu('video/mp4');
+    expect(el.querySelector('iframe.apercu-cadre')).toBeNull();
+    expect(el.querySelector('app-lecteur-media video')?.getAttribute('src')).toBe('blob:fichier');
+  });
 });

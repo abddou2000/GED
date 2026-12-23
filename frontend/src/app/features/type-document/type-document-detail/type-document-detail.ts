@@ -5,7 +5,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { TypeDocumentService } from '../type-document.service';
-import { TypeDocument } from '../type-document.model';
+import { TypeDocument, libelleFormat } from '../type-document.model';
 import { TypeDocumentForm } from '../type-document-form/type-document-form';
 import { NotifyService } from '../../../core/notify.service';
 import { AuthService } from '../../../core/auth.service';
@@ -52,6 +52,11 @@ export class TypeDocumentDetail implements OnInit {
   type = signal<TypeDocument | null>(null);
   chargement = signal(true);
   introuvable = signal(false);
+
+  /** « PDF / ZIP / Image » : les choix groupés portent leur nom, pas leur code. */
+  protected formats(t: TypeDocument): string {
+    return t.typeAutorise.map(libelleFormat).join(' / ');
+  }
 
   ngOnInit(): void {
     // Module workflow désactivé : ses routes répondent 404, rien à demander (T-088).

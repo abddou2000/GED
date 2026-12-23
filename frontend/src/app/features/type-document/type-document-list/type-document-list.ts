@@ -13,7 +13,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ColumnPicker } from '../../../core/column-picker/column-picker';
 import { ColonneDef } from '../../../core/column-prefs.service';
 import { TypeDocumentService } from '../type-document.service';
-import { TypeDocument } from '../type-document.model';
+import { TypeDocument, libelleFormat } from '../type-document.model';
 import { TypeDocumentForm } from '../type-document-form/type-document-form';
 import { ConfirmService } from '../../../core/confirm.service';
 import { NotifyService } from '../../../core/notify.service';
@@ -46,10 +46,12 @@ export class TypeDocumentList implements OnInit {
     const f = (format ?? '').toLowerCase();
     if (['xls', 'xlsx', 'csv'].includes(f)) return 'fmt-excel';
     if (['doc', 'docx', 'odt', 'rtf'].includes(f)) return 'fmt-word';
-    if (f === 'pdf') return 'fmt-pdf';
+    if (['pdf', 'zip', 'image', 'video'].includes(f)) return 'fmt-' + f;
     // Format non prévu : la feuille générique, l'extension reste en infobulle.
     return 'file-doc';
   }
+
+  protected readonly libelleFormat = libelleFormat;
 
   /**
    * Mode selection : les cases a cocher n'apparaissent que lorsqu'on le
