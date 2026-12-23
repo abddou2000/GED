@@ -124,6 +124,19 @@ describe('TypeDocumentDetail (ANO-F-015)', () => {
     expect(texte(g)).toContain("Plan d'indexation");
   });
 
+  it('la règle enregistrée est celle affichée, même quand la liste des règles arrive après la fiche', () => {
+    const f = TestBed.createComponent(TypeDocumentDetail);
+    f.detectChanges();
+    serveur.expectOne(`${API_BASE}/type-documents/t1`).flush(type({ regleWorkflow: { id: 'r2', label: 'Visa DG' } }));
+    f.detectChanges();
+    serveur.expectOne(r => r.url === `${API_BASE}/workflow/regles`).flush({
+      content: [{ id: 'r1', name: 'Visa DAF' }, { id: 'r2', name: 'Visa DG' }], total: 2, page: 0, size: 200, totalPages: 1,
+    });
+    f.detectChanges();
+    const liste = bouton(f, '.c-regle-workflow select') as HTMLSelectElement;
+    expect(liste.selectedOptions[0].textContent).toBe('Visa DG');
+  });
+
   it('mène à la re-typologie seulement si le module cycle de vie est actif', () => {
     expect(bouton(ouvrir(type()), '.act-retyper')).not.toBeNull();
     inactifs.add('cycledevie');

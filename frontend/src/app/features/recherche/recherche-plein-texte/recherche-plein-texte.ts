@@ -6,7 +6,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { RechercheService } from '../recherche.service';
-import { CriteresRecherche, PageResultats, TriRecherche } from '../recherche.model';
+import { CriteresRecherche, PageResultats, ResultatRecherche, TriRecherche } from '../recherche.model';
 import { TypeDocumentService } from '../../type-document/type-document.service';
 import { WorkspaceService } from '../../workspace/workspace.service';
 import { NotifyService } from '../../../core/notify.service';
@@ -60,6 +60,11 @@ export class RecherchePleinTexte implements OnInit {
       next: l => this.listeEspaces.set(l.map(w => ({ id: w.id, libelle: w.chemin || w.name }))),
       error: () => this.listeEspaces.set([]),
     });
+  }
+
+  /** Chemin complet du dossier (« Marchés › 2025 ») ; son seul nom s'il n'est pas dans la liste. */
+  protected emplacement(d: ResultatRecherche): string {
+    return this.listeEspaces().find(e => e.id === d.espaceId)?.libelle ?? d.espace ?? '—';
   }
 
   lancer(): void {

@@ -46,6 +46,9 @@ describe('Administration des droits : dossiers par leur chemin', () => {
       if (url === `${API_BASE}/workspaces/for-select`) r.flush(DOSSIERS);
       else if (url === `${API_BASE}/admin/utilisateurs`) r.flush([IDENTITE]);
       else if (url === `${API_BASE}/admin/roles`) r.flush([{ id: 'r1', code: 'LECTEUR', libelle: 'Lecteur', systeme: true, accesGlobal: false, permissions: [], attribue: true }]);
+      else if (url === `${API_BASE}/admin/permissions`) r.flush([
+        { code: 'CONSULTER', libelle: 'Consulter', categorie: 'ELEMENTAIRE' },
+        { code: 'VOIR_PRIVE', libelle: 'Voir les documents privés', categorie: 'CONFIDENTIALITE' }]);
       else if (url === `${API_BASE}/admin/habilitations`) r.flush(habilitations);
       else r.flush([]);
     }
@@ -72,6 +75,7 @@ describe('Administration des droits : dossiers par leur chemin', () => {
     }]);
     expect(choix(f).options().map(libelleOption)).toEqual(["Appels d'offres › 2025", 'Marchés › 2025']);
     expect(f.nativeElement.textContent).toContain("Appels d'offres › 2025");   // colonne « Cible »
+    expect(f.nativeElement.querySelector('tbody')!.textContent).toContain('Espace ou dossier');   // colonne « Portée »
 
     const attribuer = f.nativeElement.querySelector('button.primaire') as HTMLButtonElement;
     choisir(f, 'u1');
@@ -96,12 +100,18 @@ describe('Administration des droits : dossiers par leur chemin', () => {
     expect(get.request.params.get('noeudId')).toBe('m25');
     get.flush({
       sujetId: 'u1', sujet: 'Sara Bennani', cible: 'NOEUD', cibleId: 'm25', cibleLibelle: '2025', permissions: ['CONSULTER'],
-      origines: [{ nature: 'HERITAGE', role: 'Lecteur', habilitationId: 'h1', noeudAttributionId: 'a25', noeudAttribution: '2025', via: null, viaLibelle: null, permissions: ['CONSULTER'] }],
-      emplacements: [], confidentialite: null, administration: [], rolesGlobaux: [], roles: ['Lecteur'],
+      origines: [{ nature: 'HERITAGE', role: 'LECTEUR', habilitationId: 'h1', noeudAttributionId: 'a25', noeudAttribution: '2025', via: null, viaLibelle: null, permissions: ['CONSULTER'] }],
+      emplacements: [], confidentialite: { niveau: 'PRIVE', autorise: true, motif: 'VOIR_PRIVE' },
+      administration: [], rolesGlobaux: [], roles: ['LECTEUR'],
       accesGlobal: false, voirPrive: false, voirConfidentiel: false,
     });
     await stable(f);
     expect(f.nativeElement.textContent).toContain('Sara Bennani — Marchés › 2025');
     expect(f.nativeElement.textContent).toContain("posée sur « Appels d'offres › 2025 »");
+    // Des mots, jamais les codes : « Consulter », « Lecteur ».
+    expect(f.nativeElement.querySelector('.marque.accorde')!.textContent).toBe('Consulter');
+    expect(f.nativeElement.textContent).toContain('Rôles détenus : Lecteur');
+    expect(f.nativeElement.textContent).toContain('la personne a la permission « Voir les documents privés »');
+    expect(f.nativeElement.textContent).not.toMatch(/CONSULTER|LECTEUR|VOIR_PRIVE/);
   });
 });

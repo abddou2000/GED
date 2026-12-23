@@ -58,8 +58,8 @@ describe('DocumentUpload', () => {
     const corps = depot.request.body as FormData;
     expect(corps.get('objet')).toBe('Relance fournisseur');
     expect(corps.get('dateDocument')).toBe('2026-03-12');
-    depot.flush({ id: 'd1', statutIndexation: 'SANS_PLAN' });
-    expect(fermetures).toEqual(['sans-plan']);
+    depot.flush({ id: 'd1', statutIndexation: 'SANS_PLAN', active: true });
+    expect(fermetures).toEqual([{ indexation: 'sans-plan', circuit: false }]);
   });
 
   /** Remarques MMED du 23/12/2026 : ZIP des concurrents, photos et vidéos, jusqu'à 200 Mo. */

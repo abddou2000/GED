@@ -7,6 +7,8 @@ import com.ipt.ged.document.DocumentService;
 import com.ipt.ged.document.UploadDocument;
 import com.ipt.ged.document.UploadDocumentRepository;
 import com.ipt.ged.document.dto.DocumentResponse;
+import com.ipt.ged.workspace.CheminDossier;
+import com.ipt.ged.workspace.WorkSpaceRepository;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.Font;
@@ -70,14 +72,17 @@ public class ExportIndexRecherche {
     private final DocumentService service;
     private final JdbcTemplate jdbc;
     private final JournalAdministration journal;
+    private final WorkSpaceRepository dossiers;
 
     public ExportIndexRecherche(RechercheMetadonnees recherche, UploadDocumentRepository documents,
-                                DocumentService service, JdbcTemplate jdbc, JournalAdministration journal) {
+                                DocumentService service, JdbcTemplate jdbc, JournalAdministration journal,
+                                WorkSpaceRepository dossiers) {
         this.recherche = recherche;
         this.documents = documents;
         this.service = service;
         this.jdbc = jdbc;
         this.journal = journal;
+        this.dossiers = dossiers;
     }
 
     @Transactional(readOnly = true)
@@ -90,7 +95,7 @@ public class ExportIndexRecherche {
         List<DocumentResponse> lignes = charger(ids);
         Map<String, String> libelles = libelles();
         List<String> codes = codes(lignes, libelles);
-        byte[] contenu = classeur(lignes, codes, libelles);
+        byte[] contenu = classeur(lignes, codes, libelles, chemins(lignes));
         Map<String, Object> trace = new LinkedHashMap<>();
         trace.put("format", "xlsx");
         trace.put("contenu", "index");
@@ -117,6 +122,17 @@ public class ExportIndexRecherche {
         return lignes;
     }
 
+    /**
+     * Chemin complet du dossier principal, par dossier (« Marchés › 2025 ») : deux dossiers peuvent porter le même nom.
+     */
+    private Map<UUID, String> chemins(List<DocumentResponse> lignes) {
+        Set<UUID> ids = new LinkedHashSet<>();
+        for (DocumentResponse d : lignes) if (d.workspace() != null) ids.add(d.workspace().id());
+        Map<UUID, String> m = new HashMap<>();
+        dossiers.findAllById(ids).forEach(w -> m.put(w.getId(), CheminDossier.libelle(w)));
+        return m;
+    }
+
     /** Libellé de chaque index, par code (index supprimés compris : leurs valeurs restent lisibles). */
     private Map<String, String> libelles() {
         Map<String, String> m = new HashMap<>();
@@ -138,7 +154,8 @@ public class ExportIndexRecherche {
         return tries;
     }
 
-    private static byte[] classeur(List<DocumentResponse> lignes, List<String> codes, Map<String, String> libelles) {
+    private static byte[] classeur(List<DocumentResponse> lignes, List<String> codes, Map<String, String> libelles,
+                                   Map<UUID, String> chemins) {
         try (SXSSFWorkbook wb = new SXSSFWorkbook(100); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Sheet feuille = wb.createSheet("Index des documents");
             CellStyle entete = wb.createCellStyle();
@@ -165,7 +182,7 @@ public class ExportIndexRecherche {
                 int col = 0;
                 texte(r, col++, d.name());
                 texte(r, col++, d.typeDocument() == null ? null : d.typeDocument().label());
-                texte(r, col++, d.chemin());
+                texte(r, col++, d.workspace() == null ? null : chemins.getOrDefault(d.workspace().id(), d.workspace().label()));
                 valeur(r, col++, d.dateDocument(), jour);
                 texte(r, col++, d.objet());
                 texte(r, col++, d.confidentialite());

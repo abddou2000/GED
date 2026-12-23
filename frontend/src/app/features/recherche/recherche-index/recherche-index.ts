@@ -18,6 +18,7 @@ import { Critere } from '../../indexation/indexation.model';
 import { TypeDocumentService } from '../../type-document/type-document.service';
 import { WorkspaceService } from '../../workspace/workspace.service';
 import { EmployeService, Personne } from '../../../core/employe.service';
+import { nomDepuisEntete } from '../../../core/nom-fichier';
 import { NotifyService } from '../../../core/notify.service';
 import { formaterDate } from '../../../core/dates';
 import { CheminDossier, cheminsParId } from '../../../core/choix-recherche/chemin-dossier';
@@ -264,14 +265,6 @@ export class RechercheIndex implements OnInit {
       cible?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
     }, { injector: this.injecteur });
   }
-}
-
-function nomDepuisEntete(entete: string | null): string | null {
-  if (!entete) return null;
-  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(entete);
-  if (utf8) return decodeURIComponent(utf8[1]);
-  const simple = /filename="?([^";]+)"?/i.exec(entete);
-  return simple ? simple[1] : null;
 }
 
 function enregistrer(blob: Blob, nom: string): void {

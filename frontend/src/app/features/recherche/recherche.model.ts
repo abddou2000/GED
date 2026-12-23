@@ -12,6 +12,8 @@ export interface ResultatRecherche {
   nom: string;
   typeDocument: string | null;
   espace: string | null;
+  /** Dossier du document : l'écran en affiche le chemin complet. */
+  espaceId?: string | null;
   deposeLe: string | null;
   /** ACTIF ou ARCHIVE (badge, §12.6). */
   statutConservation?: 'ACTIF' | 'ARCHIVE' | null;

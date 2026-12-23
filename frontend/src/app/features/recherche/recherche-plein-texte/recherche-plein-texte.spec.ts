@@ -62,6 +62,19 @@ describe('RecherchePleinTexte', () => {
     expect(options.map(o => o.textContent?.trim())).toEqual(['Tous', "Appels d'offres › 2025", 'Marchés › 2025']);
   });
 
+  it('chaque résultat dit où se trouve le document : chemin complet, ou le seul nom hors de la liste', () => {
+    const f = ouvrir();
+    chercher(f);
+    const [d] = PAGE.resultats;
+    serveur.expectOne(r => r.url === URL).flush({ ...PAGE, total: 2, resultats: [
+      { ...d, espace: '2025', espaceId: 'm25' }, { ...d, documentId: 'd2', espace: 'Archives', espaceId: 'inconnu' },
+    ] });
+    f.detectChanges();
+    const lignes = [...(f.nativeElement as HTMLElement).querySelectorAll('.resultats .meta')].map(m => m.textContent ?? '');
+    expect(lignes[0]).toContain('Contrat · Marchés › 2025');
+    expect(lignes[1]).toContain('Contrat · Archives');
+  });
+
   it('T-050 : demande 50 résultats par page par défaut, sélecteur plafonné à 200', () => {
     const f = ouvrir();
     chercher(f);

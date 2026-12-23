@@ -23,7 +23,8 @@ public record WorkflowResponse(
             int stepOrder,
             UUID roleId,
             String roleCode,
-            UUID perimetreNoeudId
+            UUID perimetreNoeudId,
+            String roleLibelle
     ) {}
 
     public static WorkflowResponse from(WorkflowGed w) {
@@ -36,7 +37,8 @@ public record WorkflowResponse(
                         s.getStepOrder(),
                         s.getRole() != null ? s.getRole().getId() : null,
                         s.getRole() != null ? s.getRole().getCode() : null,
-                        s.getPerimetreNoeudId()))
+                        s.getPerimetreNoeudId(),
+                        s.getRole() != null ? s.getRole().getLibelle() : null))
                 .toList();
         return new WorkflowResponse(w.getId(), w.getName(), steps, List.of());
     }

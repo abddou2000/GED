@@ -73,7 +73,7 @@ class ExportIndexRechercheApiTest {
         index(codeMontant, "Montant fictif " + suffixe, "NOMBRE");
         index(codeDate, "Date fictive " + suffixe, "DATE");
         index(codeLot, "Lot unique " + suffixe, "BOOLEEN");
-        type = jeu.type(jeu.noeud("Export " + suffixe, null), Confidentialite.PUBLIC);
+        type = jeu.type(jeu.noeud("2025", jeu.noeud("Export " + suffixe, null)), Confidentialite.PUBLIC);
         a = deposer("Marché fictif A " + suffixe, "2026-03-09");
         b = deposer("Marché fictif B " + suffixe, "2026-02-01");
         metadonnees(a, Map.of(codeNum, "04/MF/26", codeMontant, 125000.5, codeDate, "2026-03-09", codeLot, true));
@@ -132,7 +132,7 @@ class ExportIndexRechercheApiTest {
     }
 
     @Test
-    @DisplayName("Une ligne par document trouvé, une colonne par index, valeurs typées ; trace au journal")
+    @DisplayName("Une ligne par document trouvé, une colonne par index, valeurs typées, chemin complet du dossier ; trace au journal")
     void exportDesIndex() throws Exception {
         Integer avant = jdbc.queryForObject("SELECT count(*) FROM journal_audit WHERE action = 'DOCUMENT_EXPORTE'"
                 + " AND objet_type = 'RECHERCHE'", Integer.class);
@@ -146,6 +146,7 @@ class ExportIndexRechercheApiTest {
         assertThat(lignes).hasSize(2);
         Map<String, Object> premiere = lignes.get(0);
         assertThat(premiere.get("Nom du document")).isEqualTo("Marché fictif A " + suffixe);
+        assertThat(premiere.get("Emplacement")).isEqualTo("Export " + suffixe + " › 2025");
         assertThat(premiere.get("N° fictif " + suffixe)).isEqualTo("04/MF/26");
         assertThat(premiere.get("Montant fictif " + suffixe)).isEqualTo(125000.5);
         assertThat(premiere.get("Date fictive " + suffixe)).isEqualTo(LocalDate.of(2026, 3, 9));

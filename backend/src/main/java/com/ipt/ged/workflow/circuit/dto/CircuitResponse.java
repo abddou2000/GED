@@ -25,11 +25,12 @@ public record CircuitResponse(UUID id, UUID documentId, String document, String 
      * @param etat             EN_ATTENTE, VALIDE ou REFUSE, sur la version courante
      * @param derniereDecision instant de la dernière décision sur la version courante
      * @param reaffecteDe      validateur remplacé par l'Administrateur, s'il y a lieu
+     * @param roleLibelle      nom du rôle à afficher (« Direction Générale »)
      */
     public record Validateur(UUID id, String type, UUID employeId, String employe, String roleCode,
                              UUID perimetreNoeudId, String libelle, String etat, Instant derniereDecision,
                              String reaffecteDe, String reaffectePar, Instant reaffecteLe,
-                             String motifReaffectation) {}
+                             String motifReaffectation, String roleLibelle) {}
 
     /** Une décision, jamais modifiée ; {@code caduque} si elle porte sur une version antérieure. */
     public record DecisionVue(UUID id, UUID validateurId, UUID versionId, Integer versionNumero, String decision,

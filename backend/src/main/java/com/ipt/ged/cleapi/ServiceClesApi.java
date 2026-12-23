@@ -193,11 +193,13 @@ public class ServiceClesApi {
     @Transactional
     public CleResponse revoquer(UUID cleId, String motif) {
         garde.verifier();
+        // Compteurs écrits en base AVANT de lire la clé : lue la première, elle serait réécrite avec les anciennes
+        // valeurs, et « Dernier appel » et « Appels du jour » des dernières minutes seraient perdus.
+        quotas.oublier(cleId);
         CleApi c = cle(cleId);
         if (!c.revoquee()) {
             c.setRevoqueeLe(horloge.instant());
             c.setMotifRevocation(motif);
-            quotas.oublier(c.getId());
             Map<String, Object> apres = traceCle(c);
             apres.put("motif", motif);
             journal.action(ActionAudit.CLE_API_REVOQUEE, "APPLICATION", c.getApplication().getId(), null, apres);

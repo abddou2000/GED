@@ -116,8 +116,8 @@ export interface Option {
 
 /** Libellés des natures d'origine d'une permission. */
 export const NATURES_ORIGINE: Record<string, string> = {
-  ATTRIBUTION_DIRECTE: 'Attribution sur ce nœud',
-  HERITAGE: 'Héritée d\'un nœud parent',
+  ATTRIBUTION_DIRECTE: 'Attribution sur cet emplacement',
+  HERITAGE: 'Héritée d\'un dossier parent',
   PORTEE_GLOBALE: 'Attribution de portée globale',
   ACCES_GLOBAL: 'Accès global (Direction Générale)',
   RUPTURE: 'Rupture d\'héritage',

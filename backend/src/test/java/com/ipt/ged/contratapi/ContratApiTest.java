@@ -198,6 +198,7 @@ class ContratApiTest {
         assertThat(p0.get("total").asLong()).isEqualTo(2);
         assertThat(p0.get("resultats")).hasSize(1);
         assertThat(p0.get("resultats").get(0).get("documentId").asText()).isEqualTo(a[0].toString());
+        assertThat(p0.get("resultats").get(0).get("espaceId").asText()).isEqualTo(espace.toString());
         JsonNode p1 = json(mvc.perform(post("/api/v1/recherches").contentType(APPLICATION_JSON)
                 .content(parEspace.replace("\"taille\":1", "\"taille\":1,\"page\":1"))));
         assertThat(p1.get("resultats").get(0).get("documentId").asText()).isEqualTo(b[0].toString());

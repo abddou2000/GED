@@ -173,13 +173,16 @@ class ClesApiTest {
     }
 
     @Test
-    @DisplayName("Révocation : la clé est refusée aussitôt (CLE_API_REVOQUEE)")
+    @DisplayName("Révocation : la clé est refusée aussitôt (CLE_API_REVOQUEE) ; dernier appel et appels du jour conservés")
     void revocation() throws Exception {
         AppEtCle a = creer(null, 600, false);
+        assertThat(appeler(a.cle())).isEqualTo(200);
         mvc.perform(post("/api/v1/cles-api/" + a.cleId() + "/revocation").contentType(APPLICATION_JSON)
                         .content("{\"motif\":\"Clé exposée dans un journal\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.etat").value("REVOQUEE"));
+                .andExpect(jsonPath("$.etat").value("REVOQUEE"))
+                .andExpect(jsonPath("$.appelsDuJour").value(1))
+                .andExpect(jsonPath("$.derniereUtilisation").isNotEmpty());
         mvc.perform(get("/api/v1/etiquettes").with(anonymous()).header(FiltreCleApi.ENTETE_CLE, a.cle()))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value(CodesErreurCleApi.CLE_API_REVOQUEE));

@@ -154,7 +154,7 @@ public class SearchIndexerPostgres implements SearchIndexer {
                 + "n AS (SELECT count(*) AS total FROM c), "
                 + "p AS (SELECT * FROM (SELECT c.document_id, c.version_id, dt.indexe_le, d.name AS nom, "
                 + "         d.created_at AS cree_le, d.date_document, t.type_de_document AS type_document, "
-                + "         w.nom AS espace, d.statut_conservation, d.canal_depot, d.echeance_conservation, "
+                + "         w.nom AS espace, w.id AS espace_id, d.statut_conservation, d.canal_depot, d.echeance_conservation, "
                 + "         ts_rank(dt.tsv, q.requete) AS rang "
                 + "       FROM c JOIN document_texte dt ON dt.version_id = c.version_id "
                 + "       JOIN document d ON d.id = c.document_id "
@@ -177,7 +177,7 @@ public class SearchIndexerPostgres implements SearchIndexer {
                     cree != null ? cree.toInstant() : null, rs.getString("statut_conservation"),
                     rs.getString("canal_depot"), com.ipt.ged.document.conservation.Echeances.depassee(
                             rs.getObject("echeance_conservation", java.time.LocalDate.class)),
-                    rs.getObject("date_document", java.time.LocalDate.class));
+                    rs.getObject("date_document", java.time.LocalDate.class), rs.getObject("espace_id", UUID.class));
         });
         if (total[0] < 0) {
             // Page au-delà de la fin : le total n'a pas pu être lu sur une ligne.

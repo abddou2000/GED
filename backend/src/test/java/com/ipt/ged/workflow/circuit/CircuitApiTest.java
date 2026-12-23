@@ -300,6 +300,7 @@ class CircuitApiTest {
         UUID doc = deposer("Note par rôle");
         JsonNode c = circuitDe(doc);
         assertEquals("ROLE", c.get("validateurs").get(0).get("type").asText());
+        assertEquals("Utilisateur standard", c.get("validateurs").get(0).get("roleLibelle").asText(), "nom du rôle, pas son code");
 
         // Nadia détient le rôle ailleurs seulement : elle ne voit même pas le document.
         jeu.habiliter(NADIA, Role.UTILISATEUR_STANDARD, autre, null);

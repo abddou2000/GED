@@ -7,6 +7,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { EmployeService } from '../../../core/employe.service';
+import { nomDepuisEntete } from '../../../core/nom-fichier';
 import { NotifyService } from '../../../core/notify.service';
 import { messageErreur } from '../../../core/probleme';
 import { SkeletonTable } from '../../../core/skeleton-table/skeleton-table';
@@ -208,14 +209,6 @@ export class JournalAudit implements OnInit {
       au: this.criteres.au ? new Date(this.criteres.au).toISOString() : undefined,
     };
   }
-}
-
-function nomDepuisEntete(entete: string | null): string | null {
-  if (!entete) return null;
-  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(entete);
-  if (utf8) return decodeURIComponent(utf8[1]);
-  const simple = /filename="?([^";]+)"?/i.exec(entete);
-  return simple ? simple[1] : null;
 }
 
 function enregistrer(blob: Blob, nom: string): void {

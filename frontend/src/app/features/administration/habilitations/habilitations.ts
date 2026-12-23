@@ -33,7 +33,7 @@ type Portee = 'GLOBALE' | 'NOEUD' | 'DOCUMENT';
         <h1>Habilitations</h1>
         <p>Attribuer un rôle à un utilisateur ou à un groupe GED, sur tout le fonds (portée globale),
            sur un espace ou dossier (hérité en dessous) ou sur un seul document. Une rupture d'héritage
-           retire, sur un nœud et en dessous, tout ce qui serait hérité. Effet immédiat.</p>
+           retire, sur un espace ou dossier et en dessous, tout ce qui serait hérité. Effet immédiat.</p>
       </header>
 
       @if (sansRole().length) {
@@ -128,7 +128,7 @@ type Portee = 'GLOBALE' | 'NOEUD' | 'DOCUMENT';
                 <td>{{ h.sujetType === 'GROUPE' ? 'Groupe ' : '' }}{{ h.sujetLibelle }}</td>
                 <td>@if (h.roleLibelle) { {{ h.roleLibelle }} } @else { <em>aucun</em> }
                     @if (h.ruptureHeritage) { <span class="marque">rupture</span> }</td>
-                <td>{{ h.noeudId ? 'Nœud' : h.documentId ? 'Document' : 'Globale' }}</td>
+                <td>{{ h.noeudId ? 'Espace ou dossier' : h.documentId ? 'Document' : 'Globale' }}</td>
                 <td>{{ cible(h) || '—' }}</td>
                 <td>{{ h.creeLe | date:'dd/MM/yyyy HH:mm' }}</td>
                 <td><button type="button" class="retirer" (click)="retirer(h)">Retirer</button></td>

@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
-import { SlicePipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -19,7 +19,7 @@ import { DroitsService, IdentiteAdmin, Option } from '../../administration/droit
  */
 @Component({
   selector: 'app-circuit-document',
-  imports: [SlicePipe, FormsModule, MatButtonModule, MatIconModule, MatSelectModule],
+  imports: [DatePipe, FormsModule, MatButtonModule, MatIconModule, MatSelectModule],
   template: `
     <div class="card circuit">
       <div class="entete">
@@ -33,19 +33,19 @@ import { DroitsService, IdentiteAdmin, Option } from '../../administration/droit
 
       @if (courant(); as c) {
         <p class="meta">
-          Règle « {{ c.regle || '—' }} » · ouvert le {{ c.ouvertLe | slice:0:10 }}
+          Règle « {{ c.regle || '—' }} » · ouvert le {{ c.ouvertLe | date:'dd/MM/yyyy' }}
           @if (c.initiateur) { par {{ c.initiateur }} }
           @if (c.versionCouranteNumero) { · décisions sur la version {{ c.versionCouranteNumero }} }
         </p>
         @if (c.statut === 'ANNULE') {
-          <p class="meta">Annulé le {{ c.annuleLe | slice:0:10 }} par {{ c.annulePar || '—' }} : {{ c.motifAnnulation }}</p>
+          <p class="meta">Annulé le {{ c.annuleLe | date:'dd/MM/yyyy' }} par {{ c.annulePar || '—' }} : {{ c.motifAnnulation }}</p>
         }
         <ul class="validateurs">
           @for (v of c.validateurs; track v.id) {
             <li>
               <span class="pill" [class]="badgeEtat(v)"><span class="dot"></span>{{ etat(v) }}</span>
               <span class="nom">{{ v.libelle }}</span>
-              <span class="muted">{{ v.type === 'ROLE' ? 'rôle ' + v.roleCode : v.employe }}</span>
+              <span class="muted">{{ v.type === 'ROLE' ? 'rôle ' + (v.roleLibelle || v.roleCode) : v.employe }}</span>
               @if (v.reaffecteDe) {
                 <span class="muted">· réaffecté (remplace {{ v.reaffecteDe }}, par {{ v.reaffectePar }} : {{ v.motifReaffectation }})</span>
               }
@@ -58,7 +58,7 @@ import { DroitsService, IdentiteAdmin, Option } from '../../administration/droit
             <ul class="decisions">
               @for (d of c.decisions; track d.id) {
                 <li [class.caduque]="d.caduque">
-                  {{ d.le | slice:0:16 }} · {{ d.auteur || '—' }} ·
+                  {{ d.le | date:'dd/MM/yyyy HH:mm' }} · {{ d.auteur || '—' }} ·
                   <strong>{{ d.decision === 'VALIDE' ? 'validé' : d.decision === 'REFUSE' ? 'refusé' : 'décision retirée' }}</strong>
                   @if (d.versionNumero) { (v{{ d.versionNumero }}) }
                   @if (d.motif) { — {{ d.motif }} }

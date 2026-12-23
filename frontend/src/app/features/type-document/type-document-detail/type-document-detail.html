@@ -83,10 +83,12 @@
                Masquée quand le module workflow est désactivé (T-088). -->
           <div class="cartouche c-regle-workflow">
             @if (gereReferentiels()) {
-              <select class="val" aria-label="Règle de workflow" [value]="t.regleWorkflow?.id ?? ''"
-                      (change)="changerRegle($any($event.target).value)">
-                <option value="">Celle des dossiers</option>
-                @for (r of regles(); track r.id) { <option [value]="r.id">{{ r.name }}</option> }
+              <select class="val" aria-label="Règle de workflow" (change)="changerRegle($any($event.target).value)">
+                <!-- Les règles arrivent après la fiche : la sélection se pose sur l'option, pas sur la liste. -->
+                <option value="" [selected]="!t.regleWorkflow">Celle des dossiers</option>
+                @for (r of regles(); track r.id) {
+                  <option [value]="r.id" [selected]="r.id === t.regleWorkflow?.id">{{ r.name }}</option>
+                }
               </select>
             } @else {
               <span class="val">{{ t.regleWorkflow?.label || 'Celle des dossiers' }}</span>

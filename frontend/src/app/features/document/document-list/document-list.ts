@@ -23,7 +23,7 @@ import { WorkspaceService } from '../../workspace/workspace.service';
 import { EmployeService } from '../../../core/employe.service';
 import { ChoixRecherche, OptionChoix } from '../../../core/choix-recherche/choix-recherche';
 import { CheminDossier, cheminsParId } from '../../../core/choix-recherche/chemin-dossier';
-import { DocumentUpload } from '../document-upload/document-upload';
+import { DocumentUpload, IssueDepot } from '../document-upload/document-upload';
 import { ConfirmService } from '../../../core/confirm.service';
 import { NotifyService } from '../../../core/notify.service';
 import { SkeletonTable } from '../../../core/skeleton-table/skeleton-table';
@@ -320,20 +320,21 @@ export class DocumentList implements OnInit {
   /* ---- actions ---- */
   upload(): void {
     const ref = this.dialog.open(DocumentUpload, { width: '560px', maxWidth: '95vw', autoFocus: false });
-    ref.afterClosed().subscribe(issue => {
+    ref.afterClosed().subscribe((issue: IssueDepot | false | undefined) => {
       if (!issue) return;
       this.load();
-      // Un seul message, et qui dit ce qui s'est réellement passé : un document
-      // déposé sans index ne doit pas être annoncé comme « indexé ».
-      const messages: Record<string, string> = {
-        'indexe': 'Document déposé, indexé, et circuit de validation ouvert.',
-        'sans-plan': "Document déposé et circuit lancé. Son type n'a pas de plan d'indexation : aucun index à renseigner.",
-        'a-indexer': "Document déposé et circuit lancé, mais il reste à indexer : "
-          + "ouvrez sa fiche (pastille « À indexer ») pour saisir ses index.",
-      };
-      const message = messages[issue as string];
-      if (issue === 'a-indexer') this.notify.info(message);
-      else this.notify.success(message);
+      // Un seul message, et qui dit ce qui s'est réellement passé : ni « indexé » pour un
+      // document sans index, ni « circuit ouvert » pour un type sans règle de validation.
+      const depose = issue.circuit ? 'Document déposé et circuit de validation ouvert' : 'Document déposé';
+      if (issue.indexation === 'a-indexer') {
+        this.notify.info(`${depose}, mais il reste à indexer : `
+          + 'ouvrez sa fiche (pastille « À indexer ») pour saisir ses index.');
+      } else if (issue.indexation === 'sans-plan') {
+        this.notify.success(`${depose}. Son type n'a pas de plan d'indexation : aucun index à renseigner.`);
+      } else {
+        this.notify.success(issue.circuit
+          ? 'Document déposé, indexé, et circuit de validation ouvert.' : 'Document déposé et indexé.');
+      }
     });
   }
 

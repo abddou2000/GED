@@ -80,7 +80,7 @@
               <span class="badge-echeance" title="Échéance de conservation atteinte : à examiner par l'Agent d'archive">Échéance dépassée</span>
             }
             <span class="meta">
-              {{ d.typeDocument ?? '—' }} · {{ d.espace ?? '—' }}
+              {{ d.typeDocument ?? '—' }} · {{ emplacement(d) }}
               @if (d.deposeLe) { · déposé le {{ d.deposeLe | date: 'dd/MM/yyyy' }} }
             </span>
             <!-- Extrait en segments : interpolation (texte échappé), jamais innerHTML. -->

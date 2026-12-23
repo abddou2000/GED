@@ -347,6 +347,7 @@ class SearchIndexerPostgresTest {
         assertEquals("Zeta", ra.nom());
         assertEquals("Avenant", ra.typeDocument());
         assertEquals("espace de test", ra.espace());
+        assertEquals(jdbc.queryForObject("SELECT noeud_principal_id FROM document WHERE id = ?", UUID.class, a), ra.espaceId());
         assertEquals(java.time.Instant.parse("2026-01-10T10:00:00Z"), ra.deposeLe());
 
         assertEquals(List.of(a), chercherAvec(new CriteresMetadonnees(autreType, null, null, null), RequeteRecherche.Tri.PERTINENCE));

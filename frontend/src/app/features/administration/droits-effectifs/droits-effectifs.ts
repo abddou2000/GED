@@ -64,12 +64,12 @@ type Cible = 'GLOBALE' | 'NOEUD' | 'DOCUMENT';
           <h2>{{ r.sujet }} — {{ (r.cible === 'NOEUD' && chemins().get(r.cibleId || '')) || r.cibleLibelle || 'portée globale' }}</h2>
           <p><strong>Permissions :</strong>
             @if (r.permissions.length) {
-              @for (p of r.permissions; track p) { <span class="marque accorde">{{ p }}</span> }
+              @for (p of r.permissions; track p) { <span class="marque accorde">{{ permission(p) }}</span> }
             } @else { <span class="refuse">aucune</span> }
           </p>
-          <p class="muet">Rôles détenus : {{ r.roles.join(', ') || 'aucun' }}
-            · globaux : {{ r.rolesGlobaux.join(', ') || 'aucun' }}
-            · administration : {{ r.administration.join(', ') || 'aucune' }}
+          <p class="muet">Rôles détenus : {{ nomsRoles(r.roles) || 'aucun' }}
+            · globaux : {{ nomsRoles(r.rolesGlobaux) || 'aucun' }}
+            · administration : {{ nomsPermissions(r.administration) || 'aucune' }}
             @if (r.accesGlobal) { · accès global }
             @if (r.voirPrive) { · voit les documents privés }
             @if (r.voirConfidentiel) { · voit les documents confidentiels }</p>
@@ -82,16 +82,16 @@ type Cible = 'GLOBALE' | 'NOEUD' | 'DOCUMENT';
           @if (r.origines.length) {
             <h2>Origine</h2>
             <table><tbody>
-              @for (o of r.origines; track $index) { <tr><td>{{ origine(o) }}</td><td>{{ o.permissions.join(', ') || '—' }}</td></tr> }
+              @for (o of r.origines; track $index) { <tr><td>{{ origine(o) }}</td><td>{{ nomsPermissions(o.permissions) || '—' }}</td></tr> }
             </tbody></table>
           }
 
           @for (e of r.emplacements; track e.noeudId) {
             <h2>{{ e.principal ? 'Emplacement principal' : 'Rattachement' }} : {{ chemins().get(e.noeudId) || e.noeud }}</h2>
-            <p>{{ e.permissions.join(', ') || 'aucune permission sur cet emplacement' }}</p>
+            <p>{{ nomsPermissions(e.permissions) || 'aucune permission sur cet emplacement' }}</p>
             @if (e.origines.length) {
               <table><tbody>
-                @for (o of e.origines; track $index) { <tr><td>{{ origine(o) }}</td><td>{{ o.permissions.join(', ') || '—' }}</td></tr> }
+                @for (o of e.origines; track $index) { <tr><td>{{ origine(o) }}</td><td>{{ nomsPermissions(o.permissions) || '—' }}</td></tr> }
               </tbody></table>
             }
           }
@@ -110,6 +110,9 @@ export class DroitsEffectifsAdmin implements OnInit {
   protected readonly chemins = computed(() => cheminsParId(this.noeuds()));
   protected documents = signal<Option[]>([]);
   protected resultat = signal<DroitsEffectifs | null>(null);
+  /** Libellés par code : l'écran dit « Consulter », jamais « CONSULTER ». */
+  private readonly permissions = signal(new Map<string, string>());
+  private readonly roles = signal(new Map<string, string>());
 
   protected utilisateurId = '';
   protected cible: Cible = 'GLOBALE';
@@ -120,6 +123,8 @@ export class DroitsEffectifsAdmin implements OnInit {
   ngOnInit(): void {
     this.droits.identites().subscribe(l => this.identites.set(l));
     this.droits.noeuds().subscribe(l => this.noeuds.set(l));
+    this.droits.permissions().subscribe(l => this.permissions.set(new Map(l.map(p => [p.code, p.libelle]))));
+    this.droits.roles().subscribe(l => this.roles.set(new Map(l.map(r => [r.code, r.libelle]))));
   }
 
   protected chercher(): void {
@@ -143,9 +148,13 @@ export class DroitsEffectifsAdmin implements OnInit {
     });
   }
 
+  protected permission(code: string): string { return this.permissions().get(code) ?? code; }
+  protected nomsPermissions(codes: string[]): string { return codes.map(c => this.permission(c)).join(', '); }
+  protected nomsRoles(codes: string[]): string { return codes.map(c => this.roles().get(c) ?? c).join(', '); }
+
   protected origine(o: OrigineVue): string {
     const nature = NATURES_ORIGINE[o.nature] ?? o.nature;
-    const role = o.role ? ` — rôle ${o.role}` : '';
+    const role = o.role ? ` — rôle ${this.nomsRoles([o.role])}` : '';
     const dossier = (o.noeudAttributionId && this.chemins().get(o.noeudAttributionId)) || o.noeudAttribution;
     const lieu = dossier ? ` — posée sur « ${dossier} »` : '';
     const via = o.via === 'GROUPE' ? ` — par le groupe « ${o.viaLibelle} »` : '';
@@ -156,9 +165,9 @@ export class DroitsEffectifsAdmin implements OnInit {
     return ({
       PUBLIC: 'aucune restriction',
       DEPOSANT: 'autorisé : la personne est le déposant',
-      VOIR_PRIVE: 'autorisé : la personne porte VOIR_PRIVE',
+      VOIR_PRIVE: `autorisé : la personne a la permission « ${this.permission('VOIR_PRIVE')} »`,
       DESIGNE: 'autorisé : la personne est désignée',
-      VOIR_CONFIDENTIEL: 'autorisé : la personne porte VOIR_CONFIDENTIEL',
+      VOIR_CONFIDENTIEL: `autorisé : la personne a la permission « ${this.permission('VOIR_CONFIDENTIEL')} »`,
       REFUS: 'refusé : le niveau masque ce document à cette personne',
     } as Record<string, string>)[m] ?? m;
   }

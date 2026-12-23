@@ -8,12 +8,15 @@ import { By, DomSanitizer } from '@angular/platform-browser';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { of } from 'rxjs';
 import { API_BASE } from '../../../core/api';
 import { AuthService } from '../../../core/auth.service';
 import { ChoixRecherche } from '../../../core/choix-recherche/choix-recherche';
 import { GED_ICONS } from '../../../core/ged-icons';
 import { ApercuDocument } from '../apercu-document/apercu-document';
 import { DocumentItem } from '../document.model';
+import { NotifyService } from '../../../core/notify.service';
+import { IssueDepot } from '../document-upload/document-upload';
 import { DocumentList } from './document-list';
 
 /** Liste des documents : issue « à indexer » (ANO-F-005), date du document (ANO-F-006). */
@@ -271,6 +274,25 @@ describe('DocumentList', () => {
       lente.flush(page([{ ...DOC, id: 'perime', name: 'Périmé' }]));
       expect(c.dataSource.data.map(d => d.id)).toEqual(['bon']);
     });
+  });
+
+  it("après un dépôt, le message ne parle d'un circuit de validation que s'il s'en est ouvert un", () => {
+    const f = ouvrir();
+    const messages: string[] = [];
+    const notify = TestBed.inject(NotifyService);
+    vi.spyOn(notify, 'success').mockImplementation(m => { messages.push(m); });
+    vi.spyOn(notify, 'info').mockImplementation(m => { messages.push(m); });
+    const fenetre = vi.spyOn(f.debugElement.injector.get(MatDialog), 'open');
+    const deposer = (issue: IssueDepot): string => {
+      fenetre.mockReturnValue({ afterClosed: () => of(issue) } as MatDialogRef<unknown>);
+      f.componentInstance.upload();
+      return messages.at(-1)!;
+    };
+    expect(deposer({ indexation: 'indexe', circuit: true })).toBe('Document déposé, indexé, et circuit de validation ouvert.');
+    for (const indexation of ['indexe', 'sans-plan', 'a-indexer'] as const) {
+      expect(deposer({ indexation, circuit: false })).not.toContain('circuit');
+      expect(deposer({ indexation, circuit: true })).toContain('circuit de validation ouvert');
+    }
   });
 
   it("l'œil ouvre l'aperçu dans une fenêtre, sans quitter la liste", () => {

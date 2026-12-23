@@ -163,7 +163,7 @@ public class ServiceContratApi {
         };
         Long total = jdbc.queryForObject("SELECT count(*)" + ou, p, Long.class);
         List<PageResultats.Resultat> lignes = jdbc.query("SELECT d.id, d.name, t.type_de_document, w.nom AS espace,"
-                        + " d.created_at, d.statut_conservation, d.canal_depot, d.echeance_conservation, d.date_document"
+                        + " w.id AS espace_id, d.created_at, d.statut_conservation, d.canal_depot, d.echeance_conservation, d.date_document"
                         + ou + " ORDER BY " + ordre + " LIMIT :contrat_taille OFFSET :contrat_decalage", p,
                 (rs, i) -> new PageResultats.Resultat(rs.getObject("id", UUID.class), null, 0, List.of(),
                         rs.getString("name"), rs.getString("type_de_document"), rs.getString("espace"),
@@ -171,7 +171,7 @@ public class ServiceContratApi {
                         rs.getString("canal_depot"),
                         // « Échéance dépassée » (T-112, §12.9) : même jour de référence que l'alerte.
                         Echeances.depassee(rs.getObject("echeance_conservation", LocalDate.class)),
-                        rs.getObject("date_document", LocalDate.class)));
+                        rs.getObject("date_document", LocalDate.class), rs.getObject("espace_id", UUID.class)));
         return new PageResultats(lignes, total == null ? 0 : total, page, taille);
     }
 

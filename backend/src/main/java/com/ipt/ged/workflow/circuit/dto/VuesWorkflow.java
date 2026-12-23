@@ -52,5 +52,6 @@ public final class VuesWorkflow {
      * AUCUN_PORTEUR (rôle que personne ne détient sur le périmètre).
      */
     public record Anomalie(UUID circuitId, UUID documentId, String document, UUID validateurId, String libelle,
-                           UUID employeId, String employe, String roleCode, String anomalie, Instant depuis) {}
+                           UUID employeId, String employe, String roleCode, String anomalie, Instant depuis,
+                           String roleLibelle) {}
 }

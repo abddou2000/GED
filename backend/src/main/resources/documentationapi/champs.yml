@@ -147,6 +147,7 @@ champs:
   pertinence: {description: "Score de pertinence plein texte (0 sans texte).", exemple: 0.42}
   deposeLe: {description: "Date de dépôt du document.", exemple: "2026-09-27T09:30:00Z"}
   espace: {description: "Nom de l'espace (emplacement principal) du document.", exemple: "Marchés"}
+  espaceId: {description: "Identifiant de l'espace (emplacement principal) du document.", exemple: "0192f0a6-4444-7d1e-9f20-3a4b5c6d7e8f"}
   extrait: {description: "Extrait du texte en segments (jamais de HTML).", exemple: null}
   resultats: {description: "Résultats de la page.", exemple: null}
   surligne: {description: "Vrai si le segment correspond à la recherche.", exemple: true}

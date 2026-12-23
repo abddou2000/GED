@@ -91,7 +91,7 @@
             <!-- Aucun rang : les validateurs décident en parallèle (D7). -->
             <span class="tags">
               @for (s of w.steps; track s.stepOrder) {
-                <span class="etape">{{ s.label }}@if (s.roleCode) { <span class="muted">&nbsp;· rôle {{ s.roleCode }}</span> }</span>
+                <span class="etape">{{ s.label }}@if (s.roleCode) { <span class="muted">&nbsp;· rôle {{ s.roleLibelle || s.roleCode }}</span> }</span>
               }
             </span>
           </td>

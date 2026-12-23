@@ -27,6 +27,7 @@ export interface WorkflowStep {
   employeFullName?: string;
   roleId?: string | null;
   roleCode?: string | null;
+  roleLibelle?: string | null;
   perimetreNoeudId?: string | null;
   label: string;
   stepOrder: number;

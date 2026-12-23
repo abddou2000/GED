@@ -15,6 +15,7 @@ export interface ValidateurCircuit {
   employeId: string | null;
   employe: string | null;
   roleCode: string | null;
+  roleLibelle?: string | null;
   perimetreNoeudId: string | null;
   libelle: string;
   etat: EtatValidateur;
@@ -97,6 +98,7 @@ export interface Anomalie {
   employeId: string | null;
   employe: string | null;
   roleCode: string | null;
+  roleLibelle?: string | null;
   anomalie: 'SANS_IDENTITE' | 'SANS_DROIT' | 'INACTIF' | 'AUCUN_PORTEUR';
   depuis: string;
 }

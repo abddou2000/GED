@@ -34,7 +34,11 @@ import { IndexField } from '../../index/index.model';
  * Comment le dépôt s'est terminé — l'écran appelant en tire le message affiché.
  * `false` (fermeture sans dépôt) reste la valeur d'annulation.
  */
-export type IssueDepot = 'indexe' | 'sans-plan' | 'a-indexer';
+export interface IssueDepot {
+  indexation: 'indexe' | 'sans-plan' | 'a-indexer';
+  /** Un circuit de validation s'est ouvert : le document attend ses validateurs. */
+  circuit: boolean;
+}
 
 /** Un champ indexé du formulaire : la proposition du serveur, et rien d'autre. */
 interface ChampApercu extends Proposition {}
@@ -173,6 +177,8 @@ export class DocumentUpload implements OnInit {
    * « Annuler » comme si de rien n'était.
    */
   private documentDepose = signal<string | null>(null);
+  /** Le dépôt a ouvert un circuit de validation (règle du type ou du dossier). */
+  private circuitOuvert = false;
 
   /** Étiquettes proposées au dépôt. Vide si le référentiel est vide ou
       inaccessible : le champ disparaît alors plutôt que d'afficher une liste
@@ -856,6 +862,8 @@ export class DocumentUpload implements OnInit {
       .subscribe({
         next: doc => {
           this.documentDepose.set(doc.id);
+          // Sans règle de validation, le document est actif dès son dépôt.
+          this.circuitOuvert = doc.active === false;
           this.figerContexte();
           if (doc.statutIndexation === 'INDEXE') { this.loading.set(false); this.terminer('indexe'); return; }
           if (doc.statutIndexation === 'SANS_PLAN') { this.loading.set(false); this.terminer('sans-plan'); return; }
@@ -939,8 +947,8 @@ export class DocumentUpload implements OnInit {
    * L'issue remonte à l'appelant, qui affiche un seul message — le dialogue n'en
    * émet aucun, sans quoi deux notifications se superposeraient.
    */
-  private terminer(issue: IssueDepot): void {
-    this.ref.close(issue);
+  private terminer(indexation: IssueDepot['indexation']): void {
+    this.ref.close({ indexation, circuit: this.circuitOuvert });
   }
 
   /**
@@ -948,6 +956,7 @@ export class DocumentUpload implements OnInit {
    * appelant : il reste à indexer, et la liste doit quand même se rafraîchir.
    */
   cancel(): void {
-    this.ref.close(this.documentDepose() != null ? 'a-indexer' : false);
+    if (this.documentDepose() != null) this.terminer('a-indexer');
+    else this.ref.close(false);
   }
 }

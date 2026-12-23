@@ -1,5 +1,5 @@
 import { AfterViewInit, Component, ViewChild, computed, effect, inject, signal } from '@angular/core';
-import { SlicePipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { MatTableModule, MatTableDataSource } from '@angular/material/table';
@@ -39,7 +39,7 @@ type Vue = 'pending' | 'history' | 'anomalies';
 @Component({
   selector: 'app-mes-workflow',
   imports: [
-    SlicePipe, FormsModule, RouterLink, MatTableModule, MatButtonModule, MatIconModule, MatTooltipModule,
+    DatePipe, FormsModule, RouterLink, MatTableModule, MatButtonModule, MatIconModule, MatTooltipModule,
     MatPaginatorModule, MatSelectModule, SkeletonTable, ColumnPicker, SelectionToggle, MatCheckboxModule,
   ],
   templateUrl: './mes-workflow.html',

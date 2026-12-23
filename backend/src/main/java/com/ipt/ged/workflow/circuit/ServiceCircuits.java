@@ -652,7 +652,8 @@ public class ServiceCircuits {
                 l.add(new VuesWorkflow.Anomalie(c.getId(), doc.getId(), doc.getName(), v.getId(), v.getLibelle(),
                         v.getEmploye() != null ? v.getEmploye().getId() : null,
                         v.getEmploye() != null ? v.getEmploye().getFullName() : null,
-                        v.getRole() != null ? v.getRole().getCode() : null, anomalie, c.getOuvertLe()));
+                        v.getRole() != null ? v.getRole().getCode() : null, anomalie, c.getOuvertLe(),
+                        v.getRole() != null ? v.getRole().getLibelle() : null));
             }
         }
         return l;
@@ -915,7 +916,8 @@ public class ServiceCircuits {
                     v.getEmploye() != null ? v.getEmploye().getFullName() : null,
                     v.getRole() != null ? v.getRole().getCode() : null, v.getPerimetreNoeudId(), v.getLibelle(),
                     e == null ? EN_ATTENTE : e.name(), dernieres.get(v.getId()), reaffecteDe,
-                    nomUtilisateur(v.getReaffectePar(), noms), v.getReaffecteLe(), v.getMotifReaffectation());
+                    nomUtilisateur(v.getReaffectePar(), noms), v.getReaffecteLe(), v.getMotifReaffectation(),
+                    v.getRole() != null ? v.getRole().getLibelle() : null);
         }).toList();
         List<CircuitResponse.DecisionVue> vues = toutes.stream().map(x -> new CircuitResponse.DecisionVue(x.getId(),
                 x.getValidateur().getId(), x.getVersionId(), numeros.get(x.getVersionId()), x.getDecision().name(),

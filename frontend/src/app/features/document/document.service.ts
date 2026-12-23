@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpEventType, HttpParams, HttpResponse } from '@angular/common/http';
 import { Observable, filter, map, tap } from 'rxjs';
 import { API_BASE } from '../../core/api';
+import { nomDepuisEntete } from '../../core/nom-fichier';
 import { AvecChampsIgnores, avecChampsIgnores } from '../../core/pagination';
 import { DocumentItem, DocumentRequest, FiltresDocuments, PageResult, Ref, RequeteRecherche } from './document.model';
 import { CircuitService } from '../workflow/circuit.service';
@@ -30,6 +31,19 @@ export function nomDeFichier(doc: NomFichierSource): string {
   const ext = doc.extension ? doc.extension.replace(/^\.+/, '') : '';
   if (doc.name) return assainir(ext ? `${doc.name}.${ext}` : doc.name);
   return assainir(ext ? `document-${doc.id}.${ext}` : `document-${doc.id}`);
+}
+
+/**
+ * Nom de la fiche, avec l'extension du fichier SERVI : un Word archivé est
+ * remis en PDF/A, et enregistré « .docx » il ne s'ouvrirait pas.
+ */
+export function nomDuFichierServi(doc: NomFichierSource, entete: string | null): string {
+  const nom = nomDeFichier(doc);
+  const servie = /\.([a-z0-9]+)$/i.exec(nomDepuisEntete(entete) ?? '')?.[1];
+  if (!servie || nom.toLowerCase().endsWith(`.${servie.toLowerCase()}`)) return nom;
+  const fiche = doc.extension ? `.${doc.extension.replace(/^\.+/, '')}` : '';
+  const base = fiche && nom.toLowerCase().endsWith(fiche.toLowerCase()) ? nom.slice(0, -fiche.length) : nom;
+  return `${base}.${servie}`;
 }
 
 /**
@@ -226,13 +240,14 @@ export class DocumentService {
    * qu'un jour l'un des quatre oublierait de révoquer son URL d'objet. Les
    * écrans n'ont plus qu'à s'abonner et à signaler l'échec à l'utilisateur.
    *
-   * Le nom vient de la fiche du document (`fileName`, sinon `name` + extension)
-   * car on ne peut pas compter sur un en-tête `Content-Disposition` : la
-   * démonstration renvoie un `Blob` nu, et un `Blob` ne porte aucun nom.
+   * Le nom vient de la fiche du document (`fileName`, sinon `name` + extension) ;
+   * l'extension, de l'en-tête `Content-Disposition` quand il est là : pour un
+   * document archivé, le serveur remet la copie PDF/A et non le fichier déposé.
    */
   telechargerEtEnregistrer(doc: NomFichierSource): Observable<Blob> {
-    return this.telecharger(doc.id).pipe(
-      tap(blob => this.enregistrerBlob(blob, nomDeFichier(doc))),
+    return this.http.get(`${this.url}/${doc.id}/download`, { responseType: 'blob', observe: 'response' }).pipe(
+      tap(rep => this.enregistrerBlob(rep.body!, nomDuFichierServi(doc, rep.headers.get('Content-Disposition')))),
+      map(rep => rep.body!),
     );
   }
 

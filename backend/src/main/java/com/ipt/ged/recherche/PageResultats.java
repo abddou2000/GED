@@ -38,6 +38,7 @@ public record PageResultats(List<Resultat> resultats, long total, int page, int 
      * @param nom          nom du document ;
      * @param typeDocument libellé du type documentaire ;
      * @param espace       dossier (espace) du document ;
+     * @param espaceId     identifiant de ce dossier : l'écran en affiche le chemin complet ;
      * @param deposeLe     date de dépôt.
      */
     public record Resultat(UUID documentId, UUID versionId, double pertinence, List<Segment> extrait,
@@ -49,13 +50,14 @@ public record PageResultats(List<Resultat> resultats, long total, int page, int 
                            /** Échéance de conservation atteinte : mise en évidence (§12.9). */
                            boolean echeanceDepassee,
                            /** Date du document, clé de tri {@code DATE_DOCUMENT} (§12.7, P-21). */
-                           java.time.LocalDate dateDocument) {
+                           java.time.LocalDate dateDocument,
+                           UUID espaceId) {
 
         public Resultat(UUID documentId, UUID versionId, double pertinence, List<Segment> extrait, String nom,
                         String typeDocument, String espace, java.time.Instant deposeLe, String statutConservation,
                         String canalDepot) {
             this(documentId, versionId, pertinence, extrait, nom, typeDocument, espace, deposeLe, statutConservation,
-                    canalDepot, false, null);
+                    canalDepot, false, null, null);
         }
     }
 
