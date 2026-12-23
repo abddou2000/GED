@@ -212,4 +212,40 @@ class ExtracteurPremieresPagesTest {
         gb.dispose();
         assertSame(blanche, ExtracteurDocumentOcr.sansTraits(blanche), "sans trait : image rendue telle quelle");
     }
+
+    @Test
+    @DisplayName("Bandeau plein (titre en blanc sur noir) gardé pour l'OCR ; trait et ombre de bord effacés")
+    void sansTraitsGardeLeBandeau() {
+        BufferedImage page = new BufferedImage(800, 1000, BufferedImage.TYPE_BYTE_GRAY);
+        java.awt.Graphics2D g = page.createGraphics();
+        g.setColor(java.awt.Color.WHITE);
+        g.fillRect(0, 0, 800, 1000);
+        g.setColor(java.awt.Color.BLACK);
+        g.fillRect(100, 200, 600, 40);   // bandeau du titre
+        g.fillRect(100, 400, 600, 5);    // filet
+        g.fillRect(0, 960, 800, 40);     // ombre du scanner, au bord
+        g.setColor(java.awt.Color.WHITE);
+        for (int x = 300; x < 500; x += 20) g.fillRect(x, 212, 8, 16);   // lettres blanches
+        g.dispose();
+        java.awt.image.Raster nette = ExtracteurDocumentOcr.sansTraits(page).getRaster();
+        assertEquals(0, nette.getSample(150, 203, 0), "haut du bandeau gardé");
+        assertEquals(0, nette.getSample(312, 220, 0), "fond entre les lettres gardé");
+        assertEquals(255, nette.getSample(303, 220, 0), "lettre blanche intacte");
+        assertEquals(255, nette.getSample(300, 402, 0), "filet effacé");
+        assertEquals(255, nette.getSample(300, 980, 0), "ombre de bord effacée");
+    }
+
+    @Test
+    @DisplayName("Bandeau d'une page penchée gardé sur toute sa largeur")
+    void sansTraitsGardeLeBandeauPenche() {
+        BufferedImage page = new BufferedImage(800, 1000, BufferedImage.TYPE_BYTE_GRAY);
+        java.awt.Graphics2D g = page.createGraphics();
+        g.setColor(java.awt.Color.WHITE);
+        g.fillRect(0, 0, 800, 1000);
+        g.setColor(java.awt.Color.BLACK);
+        g.fillPolygon(new int[]{100, 700, 700, 100}, new int[]{200, 206, 246, 240}, 4);
+        g.dispose();
+        java.awt.image.Raster nette = ExtracteurDocumentOcr.sansTraits(page).getRaster();
+        for (int x = 110; x < 690; x += 20) assertEquals(0, nette.getSample(x, 225, 0), "bandeau gardé en x = " + x);
+    }
 }

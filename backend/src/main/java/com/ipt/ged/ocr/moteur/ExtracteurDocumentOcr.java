@@ -355,7 +355,9 @@ public class ExtracteurDocumentOcr {
      * par l'OCR avec lui (objet encadré d'une page de garde de marché). Un trait
      * est une suite de points sombres plus longue que le tiers de la largeur
      * (horizontal) ou que le seizième de la hauteur (vertical) ; une lettre n'en
-     * a pas d'aussi longue.
+     * a pas d'aussi longue. Un bandeau plein (titre en blanc sur noir :
+     * « Ordre de Virement ») n'est pas un trait : trop épais, il est gardé, sauf
+     * s'il touche le bord de la page (ombre du scanner).
      */
     static BufferedImage sansTraits(BufferedImage source) {
         int l = source.getWidth(), h = source.getHeight();
@@ -392,6 +394,7 @@ public class ExtracteurDocumentOcr {
                 }
             }
         }
+        garderBandeaux(gris, effacer, l, h, minH);
         boolean change = false;
         for (int i = 0; i < effacer.length; i++) {
             if (effacer[i]) { gris[i] = 255; change = true; }
@@ -399,6 +402,59 @@ public class ExtracteurDocumentOcr {
         if (!change) return source;
         r.setPixels(0, 0, l, h, gris);
         return page;
+    }
+
+    /**
+     * Retire des points à effacer ceux d'un bandeau plein : bande horizontale
+     * plus épaisse qu'un trait, sombre sur la moitié au moins de sa largeur à
+     * chaque ligne (les lettres blanches du titre la trouent sans la couper).
+     */
+    private static void garderBandeaux(int[] gris, boolean[] effacer, int l, int h, int minH) {
+        int epaisseurTrait = Math.max(12, h / 120);
+        for (int y = 0; y < h; y++) {
+            int[] suite = plusLongueSuite(gris, y * l, l);
+            if (suite[1] - suite[0] < minH) continue;
+            int debut = suite[0], fin = suite[1], bas = y + 1;
+            while (bas < h && moitieSombre(gris, bas * l, debut, fin)) {
+                // Page penchée : la première ligne ne touche qu'une partie du bandeau, la suite l'élargit.
+                suite = plusLongueSuite(gris, bas * l, l);
+                if (suite[1] - suite[0] >= minH && suite[0] <= fin && suite[1] >= debut) {
+                    debut = Math.min(debut, suite[0]);
+                    fin = Math.max(fin, suite[1]);
+                }
+                bas++;
+            }
+            boolean auBord = y == 0 || bas == h || debut == 0 || fin == l;
+            if (bas - y > epaisseurTrait && !auBord) {
+                // Coins du bandeau d'une page penchée : ils débordent de l'étendue relevée.
+                int marge = epaisseurTrait;
+                for (int j = Math.max(0, y - marge); j < Math.min(h, bas + marge); j++) {
+                    java.util.Arrays.fill(effacer, j * l + Math.max(0, debut - marge),
+                            j * l + Math.min(l, fin + marge), false);
+                }
+            }
+            y = bas - 1;
+        }
+    }
+
+    /** Plus longue suite de points sombres d'une ligne : début inclus, fin exclue. */
+    private static int[] plusLongueSuite(int[] gris, int ligne, int l) {
+        int debut = 0, fin = 0;
+        for (int x = 0, d = -1; x <= l; x++) {
+            boolean sombre = x < l && gris[ligne + x] < SEUIL_SOMBRE;
+            if (sombre && d < 0) d = x;
+            if (!sombre && d >= 0) {
+                if (x - d > fin - debut) { debut = d; fin = x; }
+                d = -1;
+            }
+        }
+        return new int[]{debut, fin};
+    }
+
+    private static boolean moitieSombre(int[] gris, int ligne, int debut, int fin) {
+        int sombres = 0;
+        for (int x = debut; x < fin; x++) if (gris[ligne + x] < SEUIL_SOMBRE) sombres++;
+        return sombres * 2 >= fin - debut;
     }
 
     /** Niveau de gris sous lequel un point est sombre (trait ou encre). */
