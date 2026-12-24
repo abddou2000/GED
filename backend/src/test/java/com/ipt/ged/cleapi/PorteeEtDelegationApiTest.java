@@ -37,6 +37,7 @@ import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -159,6 +160,86 @@ class PorteeEtDelegationApiTest {
                 g.get("cle").asText());
         assertThat(lire(nouvelle, documentA, null)).isEqualTo(200);
         assertThat(lire(nouvelle, documentB, null)).isEqualTo(404);
+    }
+
+    private int deplacerDocument(Cle c, UUID document, UUID destination) throws Exception {
+        return mvc.perform(parCle(patch("/api/v1/documents/" + document + "/emplacement"), c)
+                        .contentType(APPLICATION_JSON).content("{\"noeudId\":\"" + destination + "\"}"))
+                .andReturn().getResponse().getStatus();
+    }
+
+    private int deplacerDossier(Cle c, UUID dossier, UUID parent) throws Exception {
+        return mvc.perform(parCle(patch("/api/v1/workspaces/" + dossier + "/parent"), c).contentType(APPLICATION_JSON)
+                        .content("{\"parentId\":" + (parent == null ? "null" : "\"" + parent + "\"") + "}"))
+                .andReturn().getResponse().getStatus();
+    }
+
+    private UUID dossierDuDocument(UUID document) {
+        return jdbc.queryForObject("SELECT noeud_principal_id FROM document WHERE id = ?", UUID.class, document);
+    }
+
+    private UUID parentDuDossier(UUID dossier) {
+        return jdbc.queryForObject("SELECT parent_id FROM noeud WHERE id = ?", UUID.class, dossier);
+    }
+
+    @Test
+    @DisplayName("Déplacement d'un document : opération DEPLACEMENT sur l'origine et DEPOT sur la destination ; audit")
+    void deplacementDeDocument() throws Exception {
+        UUID origine = jeu.noeud("Origine", espaceA);
+        UUID destination = jeu.noeud("Destination", espaceA);
+        UUID document = jeu.document("Doc-" + UUID.randomUUID(), jeu.type(origine, Confidentialite.PUBLIC),
+                Confidentialite.PUBLIC, null);
+        Cle c = cle(false);
+        // Toutes les autres opérations réunies ne donnent pas le droit de déplacer.
+        portee(c, Map.of(espaceA, java.util.Arrays.stream(OperationApi.values())
+                .filter(o -> o != OperationApi.DEPLACEMENT).map(Enum::name).toList()));
+        assertThat(deplacerDocument(c, document, destination)).isEqualTo(403);
+        // Déplacement sans Dépôt sur la destination : refusé, le document ne bouge pas.
+        portee(c, Map.of(espaceA, List.of("DEPLACEMENT")));
+        assertThat(deplacerDocument(c, document, destination)).isEqualTo(403);
+        assertThat(dossierDuDocument(document)).isEqualTo(origine);
+
+        portee(c, Map.of(espaceA, List.of("DEPLACEMENT", "DEPOT")));
+        // Destination ou document hors portée : introuvables pour la clé.
+        assertThat(deplacerDocument(c, document, espaceB)).isEqualTo(404);
+        assertThat(deplacerDocument(c, documentB, destination)).isEqualTo(404);
+        assertThat(dossierDuDocument(document)).isEqualTo(origine);
+
+        assertThat(deplacerDocument(c, document, destination)).isEqualTo(200);
+        assertThat(dossierDuDocument(document)).isEqualTo(destination);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM journal_audit WHERE action = 'DOCUMENT_DEPLACE'"
+                        + " AND objet_id = ? AND acteur_application_id = ? AND resultat = 'SUCCES'", Integer.class,
+                document, c.applicationId())).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("Déplacement d'un dossier : DEPLACEMENT et DEPOT dans la portée ; racine et hors portée refusées ; double identité")
+    void deplacementDeDossier() throws Exception {
+        UUID dossier = jeu.noeud("Dossier", espaceA);
+        UUID destination = jeu.noeud("Destination", espaceA);
+        UUID contenu = jeu.document("Doc-" + UUID.randomUUID(), jeu.type(dossier, Confidentialite.PUBLIC),
+                Confidentialite.PUBLIC, null);
+        Cle c = cle(true);
+        portee(c, Map.of(espaceA, List.of("CONSULTATION", "DEPOT", "CREATION_DOSSIER", "VERSEMENT", "RATTACHEMENT")));
+        assertThat(deplacerDossier(c, dossier, destination)).isEqualTo(403);
+
+        portee(c, Map.of(espaceA, List.of("DEPLACEMENT", "DEPOT")));
+        assertThat(deplacerDossier(c, dossier, null)).isEqualTo(403);
+        assertThat(deplacerDossier(c, dossier, espaceB)).isEqualTo(404);
+        assertThat(parentDuDossier(dossier)).isEqualTo(espaceA);
+
+        mvc.perform(parCle(patch("/api/v1/workspaces/" + dossier + "/parent"), c)
+                        .header(FiltreCleApi.ENTETE_DELEGATION, Comptes.SECOND_ACTEUR).contentType(APPLICATION_JSON)
+                        .content("{\"parentId\":\"" + destination + "\"}"))
+                .andExpect(status().isOk());
+        assertThat(parentDuDossier(dossier)).isEqualTo(destination);
+        // Le contenu suit, et reste dans la portée de la clé.
+        assertThat(dossierDuDocument(contenu)).isEqualTo(dossier);
+        assertThat(lire(c, contenu, null)).isEqualTo(200);
+        assertThat(jdbc.queryForMap("SELECT acteur_utilisateur_id, acteur_application_id FROM journal_audit"
+                + " WHERE action = 'ESPACE_DEPLACE' AND objet_id = ?", dossier))
+                .containsEntry("acteur_utilisateur_id", jeu.utilisateurId(Comptes.SECOND_ACTEUR))
+                .containsEntry("acteur_application_id", c.applicationId());
     }
 
     @Test

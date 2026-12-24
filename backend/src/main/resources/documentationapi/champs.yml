@@ -246,7 +246,7 @@ champs:
   viaLibelle: {description: "Libellé du porteur (nom du groupe…).", exemple: "Comptables"}
   principal: {description: "Vrai pour l'emplacement principal du document.", exemple: true}
   portee: {description: "Lignes de portée (200 au plus) ; vide = la clé n'accède à rien.", exemple: null}
-  operations: {description: "Opérations permises : CREATION_DOSSIER, DEPOT, CONSULTATION, RECHERCHE, VERSEMENT, RATTACHEMENT, CONSULTATION_DROITS, WORKFLOW_PILOTAGE, WORKFLOW_DECISION.", exemple: [CONSULTATION, DEPOT]}
+  operations: {description: "Opérations permises : CREATION_DOSSIER, DEPOT, CONSULTATION, RECHERCHE, VERSEMENT, RATTACHEMENT, DEPLACEMENT (la destination doit aussi porter DEPOT), CONSULTATION_DROITS, WORKFLOW_PILOTAGE, WORKFLOW_DECISION.", exemple: [CONSULTATION, DEPOT]}
 
   # --- Identifiants et références -------------------------------------------
   id: {description: "Identifiant opaque (UUID).", exemple: "0192f0a6-5b3c-7d1e-9f20-3a4b5c6d7e8f"}
@@ -706,7 +706,7 @@ parametres:
 # Corps sans schéma nommé (Map côté contrôleur), reconnus par la fin du chemin.
 corps:
   /emplacement:
-    description: "Déplacer le document vers un autre dossier (Déplacer sur le document, Déposer sur la destination)."
+    description: "Déplacer le document vers un autre dossier (Déplacer sur le document, Déposer sur la destination ; clé d'API : opérations DEPLACEMENT et DEPOT)."
     exemple: {noeudId: 0192f0a6-4444-7d1e-9f20-3a4b5c6d7e8f}
   multiple-delete:
     description: Identifiants des objets à placer dans la corbeille.
@@ -715,7 +715,7 @@ corps:
     description: Identifiants des objets à restaurer depuis la corbeille.
     exemple: {ids: [0192f0a6-4444-7d1e-9f20-3a4b5c6d7e8f]}
   /parent:
-    description: "Nouvel espace parent ; parentId nul pour placer l'espace à la racine."
+    description: "Déplacer le dossier sous un autre parent (Déplacer sur le dossier, Déposer sur la destination ; clé d'API : opérations DEPLACEMENT et DEPOT). parentId nul pour placer le dossier à la racine : réservé à la gestion des espaces."
     exemple: {parentId: 0192f0a6-2222-7d1e-9f20-3a4b5c6d7e8f}
   /approve:
     description: Validation d'une étape ; motif facultatif.

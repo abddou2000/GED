@@ -93,7 +93,8 @@
               <tr class="portee">
                 <td colspan="8">
                   <p class="aide">Espaces ou dossiers accessibles à cette clé (sous-arborescence comprise) et
-                    opérations permises. Sans portée, la clé n'accède à rien.</p>
+                    opérations permises. Sans portée, la clé n'accède à rien. Déplacement : cocher aussi « Dépôt » sur
+                    le dossier de destination.</p>
                   @for (l of portee(); track l.noeudId) {
                     <div class="ligne-portee">
                       <span class="noeud">{{ chemins().get(l.noeudId) || l.noeud || l.noeudId }}</span>

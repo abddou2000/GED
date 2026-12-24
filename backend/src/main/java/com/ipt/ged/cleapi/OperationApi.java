@@ -6,6 +6,7 @@ import java.util.EnumSet;
 import java.util.Set;
 
 import static com.ipt.ged.autorisation.CodePermission.CONSULTER;
+import static com.ipt.ged.autorisation.CodePermission.DEPLACER;
 import static com.ipt.ged.autorisation.CodePermission.DEPOSER;
 import static com.ipt.ged.autorisation.CodePermission.MODIFIER;
 import static com.ipt.ged.autorisation.CodePermission.VALIDER;
@@ -38,6 +39,13 @@ public enum OperationApi {
     VERSEMENT(CONSULTER, MODIFIER),
     /** Rattacher un document du nœud ailleurs, ou un document à ce nœud. */
     RATTACHEMENT(CONSULTER, MODIFIER, DEPOSER),
+    /**
+     * Déplacer un document ou un dossier du nœud (demande MMED du 24/12/2026).
+     * La destination exige en plus {@link #DEPOT} : cocher le déplacement
+     * n'ouvre pas le dépôt. Placer un dossier à la racine reste réservé aux
+     * gestionnaires des espaces.
+     */
+    DEPLACEMENT(CONSULTER, DEPLACER),
     CONSULTATION_DROITS(CONSULTER),
 
     // --- D8, lot E8-API (vague 5) ---

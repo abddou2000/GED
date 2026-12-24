@@ -50,7 +50,7 @@ export class ClesApiAdmin implements OnInit {
   readonly operations = OPERATIONS_API;
   readonly libellesOperations: Record<OperationApi, string> = {
     CONSULTATION: 'Consultation', RECHERCHE: 'Recherche', DEPOT: 'Dépôt', CREATION_DOSSIER: 'Création de dossier',
-    VERSEMENT: 'Versement', RATTACHEMENT: 'Rattachement', CONSULTATION_DROITS: 'Consultation des droits',
+    VERSEMENT: 'Versement', RATTACHEMENT: 'Rattachement', DEPLACEMENT: 'Déplacement', CONSULTATION_DROITS: 'Consultation des droits',
     WORKFLOW_PILOTAGE: 'Pilotage des circuits', WORKFLOW_DECISION: 'Décision de validation',
   };
   /** Clé dont la portée est en cours d'édition, et sa portée de travail. */

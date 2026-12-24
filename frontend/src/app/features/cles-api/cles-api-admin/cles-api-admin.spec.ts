@@ -95,6 +95,22 @@ describe('ClesApiAdmin : portée', () => {
     expect(lignes(f)).toEqual(['Marchés › 2025']);
   });
 
+  it('« Déplacement » se coche et part avec la portée enregistrée', async () => {
+    const f = await ouvrir([{ noeudId: 'a25', noeud: '2025', operations: ['CONSULTATION', 'DEPOT'] }]);
+    const cases = [...(f.nativeElement as HTMLElement).querySelectorAll<HTMLLabelElement>('.ligne-portee .ops label')];
+    const deplacement = cases.find(l => l.textContent?.trim() === 'Déplacement')!.querySelector('input')!;
+    expect(deplacement.checked).toBe(false);
+    deplacement.click();
+    await stable(f);
+
+    bouton(f, 'Enregistrer la portée').click();
+    const put = serveur.expectOne(r => r.method === 'PUT' && r.url === `${API_BASE}/cles-api/c1/portee`);
+    const operations = put.request.body.portee[0].operations as string[];
+    expect([...operations].sort()).toEqual(['CONSULTATION', 'DEPLACEMENT', 'DEPOT']);
+    put.flush([{ noeudId: 'a25', noeud: '2025', operations }]);
+    await stable(f);
+  });
+
   it('un dossier retiré de la portée se choisit de nouveau', async () => {
     const f = await ouvrir();
     await choisir(f, 'marches');

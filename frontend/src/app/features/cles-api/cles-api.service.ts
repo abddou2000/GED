@@ -47,7 +47,7 @@ export interface ApplicationRequest {
 
 /** Opérations qu'une portée de clé peut permettre (DAT §5.4 ; circuits : contrat E8-API, D8). */
 export const OPERATIONS_API = [
-  'CONSULTATION', 'RECHERCHE', 'DEPOT', 'CREATION_DOSSIER', 'VERSEMENT', 'RATTACHEMENT',
+  'CONSULTATION', 'RECHERCHE', 'DEPOT', 'CREATION_DOSSIER', 'VERSEMENT', 'RATTACHEMENT', 'DEPLACEMENT',
   'CONSULTATION_DROITS', 'WORKFLOW_PILOTAGE', 'WORKFLOW_DECISION',
 ] as const;
 export type OperationApi = typeof OPERATIONS_API[number];
