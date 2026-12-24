@@ -7,6 +7,7 @@ import com.ipt.ged.common.erreur.ChampsIgnores;
 import com.ipt.ged.support.Comptes;
 import com.ipt.ged.support.JeuDroits;
 import com.ipt.ged.support.Pdfs;
+import com.ipt.ged.support.Mots;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -70,7 +71,7 @@ class CriteresImposesApiTest {
     @BeforeEach
     void preparer() throws Exception {
         String suffixe = UUID.randomUUID().toString().substring(0, 8);
-        mot = "zarkolinet" + suffixe.replaceAll("[0-9]", "");
+        mot = Mots.unique("zarkolinet");
         type = jeu.type(jeu.noeud("Criteres " + suffixe, null), Confidentialite.PUBLIC);
         a = deposer("A-" + mot, "2026-09-10");
         b = deposer("B-" + mot, "2026-08-15");

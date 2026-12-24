@@ -11,6 +11,7 @@ import com.ipt.ged.recherche.SearchIndexer;
 import com.ipt.ged.support.Comptes;
 import com.ipt.ged.support.JeuDroits;
 import com.ipt.ged.support.Pdfs;
+import com.ipt.ged.support.Mots;
 import com.ipt.ged.typedocument.TypeDocument;
 import com.ipt.ged.typedocument.TypeDocumentRepository;
 import com.ipt.ged.workflow.WorkflowGed;
@@ -209,7 +210,7 @@ class ContratApiTest {
         assertThat(rien.get("total").asLong()).isZero();
 
         // Plein texte (texte indexé comme par l'OCR), combiné au filtre d'espace.
-        String mot = "portuaire" + suffixe.replaceAll("[0-9]", "");
+        String mot = Mots.unique("portuaire");
         indexeur.indexer(new SearchIndexer.TexteAIndexer(a[0], a[1], "fra", "Marché de travaux " + mot, "OCR", 1));
         JsonNode texte = json(mvc.perform(post("/api/v1/recherches").contentType(APPLICATION_JSON)
                 .content("{\"texte\":\"" + mot + "\",\"noeudId\":\"" + espace + "\"}")).andExpect(status().isOk()));
@@ -264,7 +265,7 @@ class ContratApiTest {
         assertThat(explicite.get("resultats").findValuesAsText("documentId")).containsExactlyElementsOf(attendu);
 
         // Plein texte trié par date du document (le défaut y reste la pertinence).
-        String mot = "cadastral" + suffixe.replaceAll("[0-9]", "");
+        String mot = Mots.unique("cadastral");
         for (UUID d : new UUID[]{a, b, c}) {
             UUID v = jdbc.queryForObject("SELECT id FROM version_document WHERE document_id = ?", UUID.class, d);
             indexeur.indexer(new SearchIndexer.TexteAIndexer(d, v, "fra", "Plan " + mot, "OCR", 1));
@@ -384,7 +385,7 @@ class ContratApiTest {
         assertThat(tous.get("resultats").get(2).get("echeanceDepassee").asBoolean()).isFalse();
 
         // Avec plein texte : même filtre, appliqué dans la requête d'indexation.
-        String mot = "conservation" + suffixe.replaceAll("[0-9]", "");
+        String mot = Mots.unique("conservation");
         for (UUID[] d : java.util.List.of(echu, jourMeme, vivant)) {
             indexeur.indexer(new SearchIndexer.TexteAIndexer(d[0], d[1], "fra", "Registre " + mot, "OCR", 1));
         }
