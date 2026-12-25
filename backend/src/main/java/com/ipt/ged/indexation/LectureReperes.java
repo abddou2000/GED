@@ -279,7 +279,7 @@ public final class LectureReperes {
                         // « Préfixe [dessous] » : la valeur est sous la ligne du préfixe,
                         // le reste de cette ligne est ignoré (numéro de la page de garde).
                         valeur = suite.isBlank() || seuleSurLaLigne(IndexFieldType.TEXTE, suite, true)
-                                ? sous(nature, reste, options) : null;
+                                ? sous(nature, reste, options, numero) : null;
                     } else if (!suite.isBlank()) {
                         valeur = lire(nature, suite, apres, options, numero);
                     } else {
@@ -457,16 +457,26 @@ public final class LectureReperes {
      * Valeur placée sous la ligne du préfixe (page de garde d'un marché :
      * « MARCHE N° 04/MF/26 » puis l'objet sur une à quatre lignes, puis
      * « PROVINCE DE DEMO »). Texte : les lignes qui suivent, jusqu'à une ligne
-     * d'arrêt ; autre nature : la première ligne non vide.
+     * d'arrêt ; autre nature : la première ligne non vide. Sous un titre qui
+     * n'est pas lui-même un numéro (« Ordre de Virement »), une ligne qui
+     * s'ouvre sur une référence (« 345/OV/DEMO/2026 Nador, le 12/03/2026 »)
+     * donne cette référence seule.
+     *
+     * @param numero le préfixe se termine par une marque de numéro (« MARCHE N° »)
      */
-    static String sous(IndexFieldType nature, String reste, List<String> options) {
+    static String sous(IndexFieldType nature, String reste, List<String> options, boolean numero) {
         String[] lignes = reste.split("\n", -1);
         int i = 1;
         // Lignes vides et débris de numérisation (moins de quatre lettres : « es », « * ») sautés.
-        while (i < lignes.length && i <= 4 && lignes[i].codePoints().filter(Character::isLetter).count() < 4) i++;
+        while (i < lignes.length && i <= 4 && lignes[i].codePoints().filter(Character::isLetter).count() < 4
+                && (numero || reference(lignes[i]) == null)) i++;
         if (i >= lignes.length || lignes[i].isBlank()) return null;
         String premiere = SEPARATEURS_EN_TETE.matcher(lignes[i]).replaceFirst("").strip();
         if (nature != IndexFieldType.TEXTE) return lire(nature, premiere, premiere, options, false);
+        if (!numero) {
+            String reference = reference(premiere);
+            if (reference != null) return reference;
+        }
         // Sous un numéro de page de garde : un titre en majuscules, pas la suite d'une
         // phrase (« MED/2025 est réceptionnée… ») ni la ligne du numéro elle-même.
         if (ligneDArret(premiere) || !enMajuscules(premiere)
@@ -474,6 +484,17 @@ public final class LectureReperes {
         StringBuilder suite = new StringBuilder();
         for (int j = i + 1; j < lignes.length; j++) suite.append(lignes[j]).append('\n');
         return texteSurLignes(premiere, suite.toString(), true);
+    }
+
+    /**
+     * Référence complète qui ouvre une ligne : au moins deux barres et une lettre
+     * (« 345/OV/DEMO/2026 »). Ni une date (« 12/03/2026 »), ni la fin coupée d'un
+     * numéro dans une phrase (« MED/2025 est réceptionnée… »).
+     */
+    private static String reference(String ligne) {
+        String id = identifiant(SEPARATEURS_EN_TETE.matcher(ligne).replaceFirst(""));
+        if (id == null || id.chars().filter(c -> c == '/').count() < 2) return null;
+        return id.chars().anyMatch(Character::isLetter) ? id : null;
     }
 
     /**

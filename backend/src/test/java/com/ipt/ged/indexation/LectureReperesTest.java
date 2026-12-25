@@ -431,6 +431,25 @@ class LectureReperesTest {
             "MARCHE N°04/MF/26 1/12");
 
     @Test
+    @DisplayName("« Ordre de Virement [dessous] » : la référence seule, sans la ville ni la date de sa ligne")
+    void referenceSousUnTitre() {
+        String repere = "Ordre de Virement [dessous]";
+        String page = "SOCIETE DE DEMO\nOrdre de Virement\n\n345/OV/S DEMO/2026 Nador, le 12/03/2026\nMonsieur le Trésorier\n";
+        assertEquals("345/OV/S DEMO/2026", valeur(IndexFieldType.TEXTE, repere, page));
+        // Référence courte, seule sur sa ligne : elle n'est pas prise pour un débris.
+        assertEquals("7/OV/26", valeur(IndexFieldType.TEXTE, repere, "Ordre de Virement\n7/OV/26\nMonsieur le Trésorier\n"));
+        // Une date ou une ligne de tableau sous le titre n'est pas une référence.
+        assertNull(valeur(IndexFieldType.TEXTE, repere, "Ordre de Virement\n12/03/2026 Livraison du lot\n"));
+        // Sous un numéro de marché, rien ne change : on y cherche l'objet, pas un numéro.
+        assertNull(valeur(IndexFieldType.TEXTE, "Marché N° [dessous]", "MARCHE N° 04/MF/26\n345/OV/S DEMO/2026 NADOR\n"));
+        // « OV » lu « 0V » par l'une des deux lectures du scan : même référence, sûre.
+        LectureReperes.LectureVerifiee v = LectureReperes.chercherVerifiee(IndexFieldType.TEXTE, List.of(repere),
+                List.of(page), List.of(page.replace("/OV/", "/0V/")), null, x -> true);
+        assertEquals("345/OV/S DEMO/2026", v.lue().valeur());
+        assertFalse(v.douteuse());
+    }
+
+    @Test
     @DisplayName("« MARCHE N° [dessous] » : l'objet lu sous le numéro de la page de garde, jusqu'à PROVINCE")
     void valeurSousLePrefixe() {
         assertEquals("ENTRETIEN DES ESPACES VERTS ET DES ALLEES DU PARC FICTIF DES DUNES",
