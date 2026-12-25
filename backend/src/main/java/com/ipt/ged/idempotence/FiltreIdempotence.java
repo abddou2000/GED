@@ -132,7 +132,7 @@ public class FiltreIdempotence extends OncePerRequestFilter {
         }
 
         UUID applicationId = auth instanceof ApplicationAuthentifiee a ? a.applicationId() : null;
-        String appelant = applicationId != null ? "application:" + applicationId : "utilisateur:" + auth.getName();
+        String appelant = appelant(auth);
 
         // Le corps n'est lu qu'une fois : on le garde pour l'empreinte et pour l'aval.
         HttpServletRequest lue = memoriserCorpsSiBesoin(requete);
@@ -332,5 +332,15 @@ public class FiltreIdempotence extends OncePerRequestFilter {
         public long getContentLengthLong() {
             return corps.length;
         }
+    }
+
+    /**
+     * À qui appartient la réponse mémorisée. Un appel délégué est propre à la
+     * personne : la réponse obtenue pour l'une n'est jamais rejouée pour une autre.
+     */
+    private static String appelant(Authentication auth) {
+        if (!(auth instanceof ApplicationAuthentifiee a)) return "utilisateur:" + auth.getName();
+        String application = "application:" + a.applicationId();
+        return a.deleguee() == null ? application : application + ":pour:" + a.deleguee().getUtilisateurId();
     }
 }

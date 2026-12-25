@@ -261,11 +261,7 @@ sequenceDiagram
   Note over F,Svc: Avant le contrôleur, GardeDroitsRequetes (intercepteur), règles de workflow (D8) : GardeReglesWorkflowApplications exige délégation, portée WORKFLOW_PILOTAGE et GERER_REFERENTIELS de la personne
   Svc->>P: décision (permission, objet)
   P->>H: attributions du sujet
-  alt lecture (GET, HEAD)
-    H->>P: droits de la clé ∩ droits de l'utilisateur, nœud par nœud
-  else écriture
-    H->>P: portée de la clé (cle_api_portee)
-  end
+  H->>P: lecture ou écriture : droits de la clé ∩ droits de l'utilisateur, nœud par nœud
   Svc->>A: événement : acteur_utilisateur_id = délégué, acteur_application_id = application
   Svc-->>F: réponse
   F->>A: APPEL_API (méthode, chemin, statut, clé)

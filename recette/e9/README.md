@@ -7,6 +7,6 @@ portée, hors portée 404/403, opération non accordée 403, routes d'administra
 Idempotency-Key (rejeu sans doublon avec `Idempotency-Replayed`, 422 `IDEMPOTENCE_CONFLIT`, 400
 sans clé) ; audit attribué à l'application ; quota 429 + `Retry-After` ; adresse non autorisée ;
 autre environnement ; régénération avec chevauchement et révocation immédiate ; délégation
-`X-On-Behalf-Of` (lecture en intersection, écriture au nom du délégué avec double identité au
+`X-On-Behalf-Of` (droits en intersection, écriture au nom du délégué avec double identité au
 journal, 422 `IDENTITE_DELEGUEE_INVALIDE`, 403 sans attribut) ; problem+json ; OpenAPI.
 Les chemins du contrat §5.3.1 (T-042, P-06) sont signalés « à faire » tant qu'ils ne sont pas intégrés.

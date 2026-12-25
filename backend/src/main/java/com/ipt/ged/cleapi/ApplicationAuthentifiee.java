@@ -20,9 +20,8 @@ import java.util.UUID;
  * alors cette identité : l'auteur d'une écriture (déposant) et
  * {@code acteur_utilisateur_id} du journal sont l'utilisateur, l'application
  * restant tracée par {@code acteur_application_id} (double identité). Les
- * droits, eux, restent ceux de la clé : en écriture la portée de la clé, en
- * lecture l'intersection des droits de la clé et de l'utilisateur
- * ({@code SourceHabilitationsApplications}).
+ * droits, en lecture comme en écriture, sont l'intersection de ceux de la clé
+ * et de ceux de l'utilisateur ({@code SourceHabilitationsApplications}).
  */
 public class ApplicationAuthentifiee extends AbstractAuthenticationToken {
 
@@ -34,29 +33,26 @@ public class ApplicationAuthentifiee extends AbstractAuthenticationToken {
     private final boolean delegation;
     /** Utilisateur pour le compte duquel l'application agit ; {@code null} sans délégation. */
     private final UtilisateurConnecte deleguee;
-    /** Requête de lecture (GET, HEAD) : droits en intersection avec ceux du délégué. */
-    private final boolean lecture;
 
     public ApplicationAuthentifiee(UUID applicationId, String code, UUID cleId, boolean delegation) {
-        this(applicationId, code, cleId, delegation, null, false);
+        this(applicationId, code, cleId, delegation, null);
     }
 
     private ApplicationAuthentifiee(UUID applicationId, String code, UUID cleId, boolean delegation,
-                                    UtilisateurConnecte deleguee, boolean lecture) {
+                                    UtilisateurConnecte deleguee) {
         super(AuthorityUtils.createAuthorityList(AUTORITE));
         this.applicationId = applicationId;
         this.code = code;
         this.cleId = cleId;
         this.delegation = delegation;
         this.deleguee = deleguee;
-        this.lecture = lecture;
         setAuthenticated(true);
     }
 
     /** La même application, agissant pour le compte de l'utilisateur donné. */
-    public ApplicationAuthentifiee avecDelegation(UtilisateurConnecte utilisateur, boolean requeteDeLecture) {
+    public ApplicationAuthentifiee avecDelegation(UtilisateurConnecte utilisateur) {
         ApplicationAuthentifiee a = new ApplicationAuthentifiee(applicationId, code, cleId, delegation,
-                utilisateur, requeteDeLecture);
+                utilisateur);
         a.setDetails(getDetails());
         return a;
     }
@@ -64,11 +60,6 @@ public class ApplicationAuthentifiee extends AbstractAuthenticationToken {
     /** Utilisateur délégué, ou {@code null}. */
     public UtilisateurConnecte deleguee() {
         return deleguee;
-    }
-
-    /** Requête de lecture menée pour le compte d'un utilisateur. */
-    public boolean lecture() {
-        return lecture;
     }
 
     public UUID applicationId() {

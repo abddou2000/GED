@@ -49,9 +49,10 @@ import java.util.UUID;
  * Jamais de permission d'administration : une application n'administre rien.
  *
  * <h2>Délégation (§5.5)</h2>
- * <p>En écriture, les droits restent ceux de la clé (l'utilisateur délégué n'est
- * que l'auteur : déposant, acteur du journal). En lecture, le sujet est
- * l'<b>intersection</b> des droits de la clé et de ceux de l'utilisateur :
+ * <p>En lecture comme en écriture, le sujet est l'<b>intersection</b> des droits
+ * de la clé et de ceux de l'utilisateur (demande MMED du 25/12/2026 ; avant,
+ * l'écriture ne regardait que la clé, et une personne sans droit exportait,
+ * créait ou déposait par l'application ce qu'elle ne pouvait pas voir) :
  * chaque nœud reçoit une attribution explicite portant les seules permissions
  * communes (pas d'héritage à recalculer), un document isolé l'intersection de
  * ses permissions isolées, et la confidentialité les seules permissions
@@ -64,7 +65,7 @@ import java.util.UUID;
 @Order(-10)
 public class SourceHabilitationsApplications implements SourceHabilitations {
 
-    /** Sujet composé d'une lecture déléguée : la clé et l'utilisateur. */
+    /** Sujet composé d'un appel délégué : la clé et l'utilisateur. */
     private record Composition(Sujet cle, Sujet utilisateur) {}
 
     private static final int COMPOSITIONS_MAX = 1000;
@@ -92,7 +93,7 @@ public class SourceHabilitationsApplications implements SourceHabilitations {
         if (!(authentification instanceof ApplicationAuthentifiee a)) return Optional.empty();
         Sujet cle = new Sujet(TypeSujet.APPLICATION, a.cleId(), null, "application " + a.code());
         UtilisateurConnecte u = a.deleguee();
-        if (u == null || !a.lecture()) return Optional.of(cle);
+        if (u == null) return Optional.of(cle);
         UUID id = UUID.nameUUIDFromBytes(("delegation:" + a.cleId() + ":" + u.getUtilisateurId())
                 .getBytes(StandardCharsets.UTF_8));
         compositions.put(id, new Composition(cle, Sujet.utilisateur(u)));

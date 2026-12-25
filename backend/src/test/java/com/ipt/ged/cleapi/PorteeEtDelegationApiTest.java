@@ -37,6 +37,7 @@ import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -228,6 +229,12 @@ class PorteeEtDelegationApiTest {
         assertThat(deplacerDossier(c, dossier, espaceB)).isEqualTo(404);
         assertThat(parentDuDossier(dossier)).isEqualTo(espaceA);
 
+        // La personne doit elle-même détenir Déplacer : l'Utilisateur standard livré ne l'a pas.
+        jeu.rupture(Comptes.SECOND_ACTEUR, espaceA);
+        jeu.habiliter(Comptes.SECOND_ACTEUR, "UTILISATEUR_STANDARD", espaceA, null);
+        assertThat(statut(pourSecond(patch("/api/v1/workspaces/" + dossier + "/parent").contentType(APPLICATION_JSON)
+                .content("{\"parentId\":\"" + destination + "\"}"), c))).isEqualTo(403);
+        jeu.habiliter(Comptes.SECOND_ACTEUR, "AGENT_ARCHIVE", espaceA, null);
         mvc.perform(parCle(patch("/api/v1/workspaces/" + dossier + "/parent"), c)
                         .header(FiltreCleApi.ENTETE_DELEGATION, Comptes.SECOND_ACTEUR).contentType(APPLICATION_JSON)
                         .content("{\"parentId\":\"" + destination + "\"}"))
@@ -282,10 +289,11 @@ class PorteeEtDelegationApiTest {
     }
 
     @Test
-    @DisplayName("Délégation : écriture avec les droits de la clé, double identité dans le journal")
+    @DisplayName("Délégation : écriture au nom de la personne, double identité dans le journal")
     void ecritureDoubleIdentite() throws Exception {
         Cle c = cle(true);
         portee(c, Map.of(espaceA, List.of("CREATION_DOSSIER")));
+        jeu.habiliter(Comptes.SECOND_ACTEUR, "UTILISATEUR_STANDARD", espaceA, null);
         UUID delegue = jeu.utilisateurId(Comptes.SECOND_ACTEUR);
         String code = "DOS-V4-" + UUID.randomUUID().toString().substring(0, 8);
         String corps = "{\"name\":\"Dossier délégué\",\"code\":\"" + code + "\",\"employeId\":\""
@@ -299,6 +307,81 @@ class PorteeEtDelegationApiTest {
                 + " FROM journal_audit WHERE action = 'ESPACE_CREE' AND objet_id = ?", dossier);
         assertThat(trace).containsEntry("acteur_utilisateur_id", delegue)
                 .containsEntry("acteur_application_id", c.applicationId());
+    }
+
+    /** Appel fait par la clé pour le compte de la seconde personne du jeu de test. */
+    private MockHttpServletRequestBuilder pourSecond(MockHttpServletRequestBuilder r, Cle c) {
+        return parCle(r, c).header(FiltreCleApi.ENTETE_DELEGATION, Comptes.SECOND_ACTEUR);
+    }
+
+    private MockHttpServletRequestBuilder creerDossier(UUID parent, String nom, UUID idempotence) {
+        return post("/api/v1/noeuds/" + parent + "/dossiers").contentType(APPLICATION_JSON)
+                .header("Idempotency-Key", idempotence).content("{\"nom\":\"" + nom + "\"}");
+    }
+
+    private int statut(org.springframework.test.web.servlet.RequestBuilder r) throws Exception {
+        return mvc.perform(r).andReturn().getResponse().getStatus();
+    }
+
+    @Test
+    @DisplayName("Délégation : une personne sans droit sur le dossier n'y fait rien par l'application (MMED, 25/12/2026)")
+    void delegationSansDroitDeLaPersonne() throws Exception {
+        UUID type = jeu.type(espaceA, Confidentialite.PUBLIC);
+        UUID autre = jeu.noeud("Autre", espaceA);
+        Cle c = cle(true);
+        portee(c, Map.of(espaceA, java.util.Arrays.stream(OperationApi.values()).map(Enum::name).toList()));
+        jeu.rupture(Comptes.SECOND_ACTEUR, espaceA);
+
+        // Les trois appels relevés par MMED : export, création de dossier, dépôt.
+        assertThat(statut(pourSecond(post("/api/v1/exports/dossiers/" + espaceA), c))).isEqualTo(404);
+        assertThat(statut(pourSecond(creerDossier(espaceA, "954", UUID.randomUUID()), c))).isEqualTo(404);
+        MockHttpServletRequestBuilder depot = multipart("/api/v1/documents")
+                .file(new org.springframework.mock.web.MockMultipartFile("file", "a.pdf", "application/pdf",
+                        com.ipt.ged.support.Pdfs.pdf("delegation-" + UUID.randomUUID())))
+                .param("name", "Dépôt délégué").param("typeDocumentId", type.toString())
+                .param("noeudId", espaceA.toString()).header("Idempotency-Key", UUID.randomUUID());
+        assertThat(statut(pourSecond(depot, c))).isIn(403, 404);
+        // Les autres écritures, et les recherches faites en POST.
+        assertThat(statut(pourSecond(patch("/api/v1/documents/" + documentA + "/emplacement")
+                .contentType(APPLICATION_JSON).content("{\"noeudId\":\"" + autre + "\"}"), c))).isEqualTo(404);
+        assertThat(statut(pourSecond(patch("/api/v1/workspaces/" + autre + "/parent")
+                .contentType(APPLICATION_JSON).content("{\"parentId\":\"" + espaceA + "\"}"), c))).isEqualTo(404);
+        assertThat(json(mvc.perform(pourSecond(post("/api/v1/recherches").contentType(APPLICATION_JSON)
+                        .content("{\"noeudId\":\"" + espaceA + "\"}"), c)).andExpect(status().isOk()).andReturn())
+                .get("total").asLong()).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM noeud WHERE parent_id = ? AND nom = '954'", Integer.class,
+                espaceA)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM document WHERE noeud_principal_id = ?", Integer.class,
+                espaceA)).isEqualTo(1);
+
+        // La même clé sans délégation garde les droits de sa portée.
+        assertThat(statut(parCle(creerDossier(espaceA, "955", UUID.randomUUID()), c))).isEqualTo(201);
+        // La personne habilitée : la même demande passe.
+        jeu.habiliter(Comptes.SECOND_ACTEUR, "UTILISATEUR_STANDARD", espaceA, null);
+        assertThat(statut(pourSecond(creerDossier(espaceA, "954", UUID.randomUUID()), c))).isEqualTo(201);
+        assertThat(statut(pourSecond(depot, c))).isIn(201, 202);
+    }
+
+    @Test
+    @DisplayName("Délégation : les droits de la personne ne dépassent pas la portée de la clé")
+    void delegationDansLaPorteeDeLaCle() throws Exception {
+        Cle c = cle(true);
+        portee(c, Map.of(espaceA, List.of("CONSULTATION")));
+        jeu.habiliter(Comptes.SECOND_ACTEUR, "ADMINISTRATEUR", espaceA, null);
+        assertThat(statut(pourSecond(creerDossier(espaceA, "Refusé", UUID.randomUUID()), c))).isEqualTo(403);
+        assertThat(statut(pourSecond(delete("/api/v1/documents/" + documentA), c))).isEqualTo(403);
+    }
+
+    @Test
+    @DisplayName("Idempotence : la réponse mémorisée pour une personne n'est jamais rendue à une autre")
+    void idempotenceParPersonneDeleguee() throws Exception {
+        Cle c = cle(true);
+        portee(c, Map.of(espaceA, List.of("CREATION_DOSSIER")));
+        jeu.rupture(Comptes.SECOND_ACTEUR, espaceA);
+        UUID demande = UUID.randomUUID();
+        assertThat(statut(parCle(creerDossier(espaceA, "Par l'application", demande), c))).isEqualTo(201);
+        assertThat(statut(parCle(creerDossier(espaceA, "Par l'application", demande), c))).isEqualTo(201);
+        assertThat(statut(pourSecond(creerDossier(espaceA, "Par l'application", demande), c))).isEqualTo(404);
     }
 
     @Test

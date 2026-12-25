@@ -94,7 +94,9 @@
                 <td colspan="8">
                   <p class="aide">Espaces ou dossiers accessibles à cette clé (sous-arborescence comprise) et
                     opérations permises. Sans portée, la clé n'accède à rien. Déplacement : cocher aussi « Dépôt » sur
-                    le dossier de destination.</p>
+                    le dossier de destination.
+                    @if (c.delegation) { Pour le compte d'une personne, l'application n'obtient que les droits que la clé et cette
+                      personne ont toutes les deux. }</p>
                   @for (l of portee(); track l.noeudId) {
                     <div class="ligne-portee">
                       <span class="noeud">{{ chemins().get(l.noeudId) || l.noeud || l.noeudId }}</span>

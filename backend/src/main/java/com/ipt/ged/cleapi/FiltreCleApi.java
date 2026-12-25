@@ -108,9 +108,8 @@ public class FiltreCleApi extends OncePerRequestFilter {
                 requete.setAttribute(ATTRIBUT_DELEGATION, identite);
                 // Double identité (§5.5) : l'utilisateur devient le principal (auteur,
                 // acteur_utilisateur_id), l'application reste le sujet des droits et
-                // acteur_application_id. Lecture = intersection des droits.
-                boolean lecture = "GET".equals(requete.getMethod()) || "HEAD".equals(requete.getMethod());
-                application = application.avecDelegation(identite.principal(), lecture);
+                // acteur_application_id. Droits = intersection.
+                application = application.avecDelegation(identite.principal());
                 SecurityContext delegue = SecurityContextHolder.createEmptyContext();
                 delegue.setAuthentication(application);
                 SecurityContextHolder.setContext(delegue);
