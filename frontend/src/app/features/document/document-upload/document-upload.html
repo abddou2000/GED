@@ -3,21 +3,11 @@
 <mat-dialog-content>
   <form [formGroup]="form" class="up-form">
 
-    <!-- subscriptSizing dynamic : l'aide tient sur deux lignes, la zone
-         réservée sous le champ doit s'ajuster sinon le texte recouvre la
-         ligne suivante. -->
-    <mat-form-field appearance="outline" class="full" subscriptSizing="dynamic">
-      <mat-label>Type de document</mat-label>
-      <mat-select formControlName="typeDocumentId">
-        @for (t of types(); track t.id) {
-          <mat-option [value]="t.id">{{ t.name }}</mat-option>
-        }
-      </mat-select>
-      <mat-hint>Il commande les formats acceptés, les index à renseigner et les dossiers possibles</mat-hint>
-      @if (form.get('typeDocumentId')?.touched && form.get('typeDocumentId')?.invalid) {
-        <mat-error>Le type de document est obligatoire</mat-error>
-      }
-    </mat-form-field>
+    <!-- Recherche dans la liste (demande MMED du 25/12/2026) : « facture » ne laisse que les types de facture. -->
+    <app-champ-recherche class="full champ-type" libelle="Type de document" invite="Tapez pour chercher un type…"
+                         [controle]="form.controls['typeDocumentId']" [options]="types()" [obligatoire]="true"
+                         aide="Il commande les formats acceptés, les index à renseigner et les dossiers possibles"
+                         erreur="Le type de document est obligatoire"></app-champ-recherche>
 
     <!-- Dossier de rangement (évolution du 14/12/2026 ; espace d'échange, D12) :
          les dossiers du périmètre du type où l'on peut déposer. Zone de recherche

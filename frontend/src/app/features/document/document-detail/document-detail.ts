@@ -12,6 +12,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { CHAMP_DATE } from '../../../core/calendrier-fr';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { ChampRecherche } from '../../../core/choix-recherche/champ-recherche';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatTableModule } from '@angular/material/table';
 import { DocumentService, messageErreurTelechargement } from '../document.service';
@@ -55,7 +56,7 @@ interface ValeurIndex {
   imports: [
     RouterLink, ReactiveFormsModule, MatButtonModule, MatIconModule, MatTooltipModule,
     MatFormFieldModule, MatInputModule, CHAMP_DATE, MatSelectModule, MatSlideToggleModule, MatTableModule,
-    CircuitDocument, DocumentDesignes, DocumentEmplacements, LecteurMedia,
+    CircuitDocument, DocumentDesignes, DocumentEmplacements, LecteurMedia, ChampRecherche,
   ],
   templateUrl: './document-detail.html',
   styleUrl: './document-detail.scss',

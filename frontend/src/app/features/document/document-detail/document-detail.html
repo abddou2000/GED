@@ -184,15 +184,9 @@
             <input matInput formControlName="name" [readonly]="verrouille" />
           </mat-form-field>
 
-          <mat-form-field appearance="outline" class="full">
-            <mat-label>Type de document</mat-label>
-            <mat-select formControlName="typeDocumentId">
-              @for (t of types(); track t.id) {
-                <mat-option [value]="t.id">{{ t.name }}</mat-option>
-              }
-            </mat-select>
-            <mat-hint>Changer le type déplace le document dans le dossier associé</mat-hint>
-          </mat-form-field>
+          <app-champ-recherche class="full champ-type" libelle="Type de document" invite="Tapez pour chercher un type…"
+                               [controle]="form.controls['typeDocumentId']" [options]="types()"
+                               aide="Changer le type déplace le document dans le dossier associé"></app-champ-recherche>
 
           <!-- Socle commun (ANO-F-006) : l'objet, et la date DU DOCUMENT (pas
                celle du dépôt), sur laquelle portent les tris. -->

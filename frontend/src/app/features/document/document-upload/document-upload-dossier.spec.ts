@@ -229,7 +229,7 @@ describe('DocumentUpload — dossier de rangement', () => {
       expect(c.form.value.noeudId).toBe('n0');
 
       // La liste se referme sans choix (Échap, Tab, clic ailleurs) : la zone revient au dossier choisi.
-      f.debugElement.query(By.directive(MatAutocompleteTrigger)).injector.get(MatAutocompleteTrigger).closePanel();
+      f.debugElement.query(By.css('input.dossier-cible')).injector.get(MatAutocompleteTrigger).closePanel();
       f.detectChanges();
       await f.whenStable();
       expect(zone.value).toBe('Marchés');

@@ -22,6 +22,7 @@ import { nomDepuisEntete } from '../../../core/nom-fichier';
 import { NotifyService } from '../../../core/notify.service';
 import { formaterDate } from '../../../core/dates';
 import { CheminDossier, cheminsParId } from '../../../core/choix-recherche/chemin-dossier';
+import { ChoixRecherche } from '../../../core/choix-recherche/choix-recherche';
 import { TAILLES_PAGE, TAILLE_PAGE_DEFAUT } from '../../../core/pagination';
 
 /** Saisie d'un critère d'index : valeur (texte, liste, booléen) ou bornes (date, nombre). */
@@ -69,7 +70,7 @@ const SOCLE_VIDE: Socle = {
   selector: 'app-recherche-index',
   imports: [
     FormsModule, RouterLink, MatButtonModule, MatIconModule, MatTooltipModule, MatTableModule, MatSortModule,
-    MatPaginatorModule, CheminDossier,
+    MatPaginatorModule, CheminDossier, ChoixRecherche,
   ],
   templateUrl: './recherche-index.html',
   styleUrl: './recherche-index.scss',

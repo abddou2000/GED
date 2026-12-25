@@ -15,10 +15,8 @@
             <input name="texte" [(ngModel)]="socle.texte" maxlength="500" placeholder="Ex. maintenance" />
           </label>
           <label>Type de document
-            <select name="type" [(ngModel)]="socle.typeDocumentId">
-              <option [ngValue]="null">Tous</option>
-              @for (t of listeTypes(); track t.id) { <option [ngValue]="t.id">{{ t.name }}</option> }
-            </select>
+            <app-choix-recherche class="f-type" libelle="Type de document" invite="Tous" largeurListe="320px"
+                                 [options]="listeTypes()" [(valeur)]="socle.typeDocumentId"></app-choix-recherche>
           </label>
           <label>Emplacement
             <select name="noeud" [(ngModel)]="socle.noeudId">

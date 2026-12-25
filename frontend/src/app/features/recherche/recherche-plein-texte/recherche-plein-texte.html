@@ -14,10 +14,8 @@
                placeholder="Termes, « expression exacte » entre guillemets, -exclusion — français ou arabe" />
       </div>
       <label>Type
-        <select name="type" [(ngModel)]="criteres.typeDocumentId">
-          <option [ngValue]="null">Tous</option>
-          @for (t of listeTypes(); track t.id) { <option [ngValue]="t.id">{{ t.libelle }}</option> }
-        </select>
+        <app-choix-recherche class="f-type" libelle="Type de document" invite="Tous" largeurListe="320px"
+                             [options]="listeTypes()" [valeur]="criteres.typeDocumentId ?? null" (valeurChange)="criteres.typeDocumentId = $event"></app-choix-recherche>
       </label>
       <label>Espace
         <select name="espace" [(ngModel)]="criteres.workspaceId">

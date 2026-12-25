@@ -19,6 +19,7 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { DocumentService } from '../document.service';
 import { IndexationService } from '../../indexation/indexation.service';
 import { versDate, versIso } from '../../../core/dates';
+import { ChampRecherche } from '../../../core/choix-recherche/champ-recherche';
 import { filtrerParMots } from '../../../core/choix-recherche/filtrer-par-mots';
 import { TypeDocumentService } from '../../type-document/type-document.service';
 import { DossierDepot, SelectOption, TAILLE_PLAFOND_MO } from '../../type-document/type-document.model';
@@ -95,7 +96,7 @@ export interface DonneesDepot {
   imports: [
     ReactiveFormsModule, MatDialogModule, MatFormFieldModule, CHAMP_DATE, MatInputModule,
     MatSelectModule, MatAutocompleteModule, MatButtonModule, MatIconModule, MatTooltipModule, MatSlideToggleModule,
-    MatCheckboxModule,
+    MatCheckboxModule, ChampRecherche,
   ],
   templateUrl: './document-upload.html',
   styleUrl: './document-upload.scss',

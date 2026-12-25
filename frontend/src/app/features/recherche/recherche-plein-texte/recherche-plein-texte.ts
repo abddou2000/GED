@@ -10,6 +10,7 @@ import { CriteresRecherche, PageResultats, ResultatRecherche, TriRecherche } fro
 import { TypeDocumentService } from '../../type-document/type-document.service';
 import { WorkspaceService } from '../../workspace/workspace.service';
 import { NotifyService } from '../../../core/notify.service';
+import { ChoixRecherche } from '../../../core/choix-recherche/choix-recherche';
 import { TAILLES_PAGE, TAILLE_PAGE_DEFAUT } from '../../../core/pagination';
 
 /**
@@ -21,7 +22,7 @@ import { TAILLES_PAGE, TAILLE_PAGE_DEFAUT } from '../../../core/pagination';
  */
 @Component({
   selector: 'app-recherche-plein-texte',
-  imports: [FormsModule, RouterLink, DatePipe, MatButtonModule, MatIconModule, MatPaginatorModule],
+  imports: [FormsModule, RouterLink, DatePipe, MatButtonModule, MatIconModule, MatPaginatorModule, ChoixRecherche],
   templateUrl: './recherche-plein-texte.html',
   styleUrl: './recherche-plein-texte.scss',
 })
@@ -40,7 +41,7 @@ export class RecherchePleinTexte implements OnInit {
   ];
 
   criteres: CriteresRecherche = { q: '', tri: 'PERTINENCE', typeDocumentId: null, workspaceId: null, du: null, au: null, archives: 'INCLURE' };
-  listeTypes = signal<{ id: string; libelle: string }[]>([]);
+  listeTypes = signal<{ id: string; name: string }[]>([]);
   listeEspaces = signal<{ id: string; libelle: string }[]>([]);
   resultat = signal<PageResultats | null>(null);
   chargement = signal(false);
@@ -52,7 +53,7 @@ export class RecherchePleinTexte implements OnInit {
 
   ngOnInit(): void {
     this.types.list(0, 500).subscribe({
-      next: p => this.listeTypes.set(p.content.map(t => ({ id: t.id, libelle: t.typeDeDocument }))),
+      next: p => this.listeTypes.set(p.content.map(t => ({ id: t.id, name: t.typeDeDocument }))),
       error: () => this.listeTypes.set([]),
     });
     // Dossiers par leur chemin complet : plusieurs portent le même nom (« 2025 »).
